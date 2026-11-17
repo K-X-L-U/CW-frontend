@@ -90,8 +90,23 @@ function renderLanding() {
   });
 }
 
-function applyTheme() { const theme = localStorage.getItem('tm_theme') || 'system'; document.documentElement.dataset.theme = theme; }
-function toggleTheme() { const current = localStorage.getItem('tm_theme') || 'system'; localStorage.setItem('tm_theme', current === 'dark' ? 'light' : 'dark'); applyTheme(); render(); }
+const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+
+function applyTheme() {
+  const preference = localStorage.getItem('tm_theme') || 'system';
+  const theme = preference === 'light' || preference === 'dark'
+    ? preference
+    : (systemTheme.matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = theme;
+}
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('tm_theme', next);
+  applyTheme();
+}
+
+systemTheme.addEventListener('change', applyTheme);
 
 function bindShell() {
   document.querySelectorAll('[data-page]').forEach((button) => button.onclick = () => { state.current = button.dataset.page; renderPage(); });
