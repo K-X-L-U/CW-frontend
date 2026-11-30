@@ -1,4 +1,5 @@
 import './styles.css';
+import { mountStudyPage } from './study-pages.js';
 
 const API = (import.meta.env.VITE_API_URL || 'https://app.tutor-match-api.tech').replace(/\/$/, '');
 const state = { token: localStorage.getItem('tm_token') || '', user: null, matches: [], activeMatchId: null, current: 'feed', messagesView: 'list', chatPoller: null, chatsLoaded: false, availableMatches: [], startedChats: JSON.parse(localStorage.getItem('tm_started_chats') || '[]'), profileConfigured: localStorage.getItem('tm_profile_configured') === '1', profileName: localStorage.getItem('tm_profile_name') || '', profilePhoto: localStorage.getItem('tm_profile_photo') || '', profileEducation: localStorage.getItem('tm_profile_education') || 'ege', profileHours: Number(localStorage.getItem('tm_profile_hours') || 6), profileSubjects: JSON.parse(localStorage.getItem('tm_profile_subjects') || '[\"math\"]') };
@@ -21,17 +22,38 @@ async function request(path, options = {}) {
   return data;
 }
 
+let unmountStudyPage;
+let pageVersion = 0;
+
+function stopPageWork() {
+  pageVersion += 1;
+  unmountStudyPage?.();
+  unmountStudyPage = undefined;
+}
+
+function clearSession() {
+  stopPageWork();
+  stopChatPolling();
+  Object.assign(state, {
+    token: '', user: null, current: 'feed', matches: [], availableMatches: [],
+    activeMatchId: null, messagesView: 'list', chatsLoaded: false, chatMessages: [],
+  });
+  localStorage.removeItem('tm_token');
+}
+
 async function restoreSession() {
-  if (!state.token) return;
+  const token = state.token;
+  if (!token) return;
   try {
-    state.user = await request('/api/me');
+    const user = await request('/api/me');
+    if (state.token !== token) return;
+    state.user = user;
     updateIdentity();
+    if (state.current === 'groups' || state.current === 'calendar') renderPage();
   } catch {
-    state.token = '';
-    state.user = null;
-    localStorage.removeItem('tm_token');
-    setNotice('Сессия истекла — войдите снова', 'error');
-    updateIdentity();
+    if (state.token !== token) return;
+    clearSession();
+    render();
   }
 }
 
@@ -45,13 +67,16 @@ function setNotice(message, type = 'info') {
 
 function render() {
   applyTheme();
-  if (!state.token) { renderLanding(); return; }
+  if (!state.token) { stopPageWork(); stopChatPolling(); renderLanding(); return; }
   document.querySelector('#app').innerHTML = `
     <div class="shell">
       <aside class="sidebar">
         <div class="brand"><span class="brand-mark">✦</span><span>Tutor Match</span></div>
-        <nav>
-          ${[['profile','Аккаунт','◉'],['feed','Лента','◌'],['messages','Сообщения','▱'],['notifications','Уведомления','◷']].map(([id,label,icon]) => `<button class="nav-item ${state.current === id ? 'active' : ''}" data-page="${id}"><span>${icon}</span>${label}</button>`).join('')}
+        <nav aria-label="Основная навигация">
+          ${[
+            ['profile','Аккаунт','◉'], ['feed','Лента','◌'], ['messages','Сообщения','▱','Чаты'],
+            ['notifications','Уведомления','◷','Оповещ.'], ['groups','Группы','♧'], ['calendar','Календарь','▦'],
+          ].map(([id,label,icon,short]) => `<button type="button" class="nav-item" data-page="${id}" aria-label="${label}" title="${label}"><span aria-hidden="true">${icon}</span><span class="nav-label">${label}</span><span class="nav-short" aria-hidden="true">${short || label}</span></button>`).join('')}
         </nav>
         <div class="sidebar-foot"><span class="avatar" id="user-avatar">?</span><div><b id="user-email">Гость</b><small id="user-role">Войдите для работы</small></div><button class="icon-btn" id="logout" title="Выйти">↪</button></div>
       </aside>
@@ -108,9 +133,13 @@ function toggleTheme() {
 
 systemTheme.addEventListener('change', applyTheme);
 
+function signOut() {
+  clearSession();
+  render();
+}
+
 function bindShell() {
-  document.querySelectorAll('[data-page]').forEach((button) => button.onclick = () => { state.current = button.dataset.page; renderPage(); });
-  $('#logout')?.addEventListener('click', () => { state.token = ''; state.user = null; localStorage.removeItem('tm_token'); setNotice('Вы вышли из аккаунта', 'success'); render(); });
+  $('#logout')?.addEventListener('click', signOut);
 }
 
 function updateIdentity() {
@@ -127,12 +156,26 @@ async function checkHealth() {
 }
 
 function renderPage() {
+  stopPageWork();
   if (state.current !== 'messages') stopChatPolling();
-  const titles = { profile: 'Аккаунт', feed: 'Лента анкет', messages: 'Сообщения', notifications: 'Уведомления' };
+  const titles = { profile: 'Аккаунт', feed: 'Лента анкет', messages: 'Сообщения', notifications: 'Уведомления', groups: 'Группы', calendar: 'Календарь' };
   $('#page-title').textContent = titles[state.current];
-  const pages = { profile: profilePage, feed: feedPage, messages: messagesPage, notifications: notificationsPage };
-  $('#content').innerHTML = pages[state.current]();
-  document.querySelectorAll('[data-page]').forEach((button) => button.classList.toggle('active', button.dataset.page === state.current));
+  document.querySelectorAll('.sidebar [data-page]').forEach((button) => {
+    const current = button.dataset.page === state.current;
+    button.classList.toggle('active', current);
+    if (current) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  const content = $('#content');
+  if (state.current === 'groups' || state.current === 'calendar') {
+    content.innerHTML = '<div id="study-root"></div>';
+    const studyRoot = $('#study-root');
+    if (state.user) unmountStudyPage = mountStudyPage(studyRoot, state.current, { request, user: state.user, esc });
+    else studyRoot.innerHTML = '<p role="status">Проверяем сессию…</p>';
+  } else {
+    const pages = { profile: profilePage, feed: feedPage, messages: messagesPage, notifications: notificationsPage };
+    content.innerHTML = pages[state.current]();
+  }
   bindPage();
   const loaders = { profile: loadProfile, feed: loadFeed, messages: loadChats, notifications: loadNotifications };
   if (loaders[state.current] && state.token) loaders[state.current]();
@@ -164,9 +207,8 @@ function bindPage() {
   $('#landing-register')?.addEventListener('click', () => showAuth('register'));
   $('#landing-login')?.addEventListener('click', () => showAuth('login'));
   $('[data-action="load-profile"]')?.addEventListener('click', loadProfile);
-  $('[data-action="logout-profile"]')?.addEventListener('click', () => { state.token=''; state.user=null; localStorage.removeItem('tm_token'); render(); });
+  $('[data-action="logout-profile"]')?.addEventListener('click', signOut);
   $('[data-action="delete-account"]')?.addEventListener('click', showDeleteConfirm);
-  document.querySelectorAll('[data-remove-group]').forEach((button) => button.onclick = () => setNotice(`Для удаления участника укажите ID ученика в форме группы #${button.dataset.removeGroup}`, 'info'));
   $('#profile-form')?.addEventListener('submit', saveProfile);
   $('#profile-photo')?.addEventListener('change', previewProfilePhoto);
   bindInlineProfileFields();
@@ -182,8 +224,37 @@ function bindPage() {
   if (state.current === 'chat' && state.token) hydrateChatMatches();
 }
 
-async function loadAvailableMatches() { if (!ensureAuth()) return; try { state.availableMatches = await request('/api/matches'); if (state.messagesView === 'matches') { $('#content').innerHTML = messagesPage(); bindPage(); } } catch { state.availableMatches = []; if (state.messagesView === 'matches') { $('#content').innerHTML = messagesPage(); bindPage(); } } }
-async function loadChats() { if (!ensureAuth()) return; try { state.matches = await request('/api/chats'); state.chatsLoaded = true; if (state.current === 'messages') { $('#content').innerHTML = messagesPage(); bindPage(); } } catch { state.matches = []; state.chatsLoaded = true; if (state.current === 'messages') { $('#content').innerHTML = messagesPage(); bindPage(); } } }
+function isCurrentPage(version, page) {
+  return state.token && pageVersion === version && state.current === page;
+}
+
+function isChatPage(version, view) {
+  return isCurrentPage(version, 'messages')
+    && (!view || state.messagesView === view);
+}
+
+async function loadAvailableMatches() {
+  if (!ensureAuth()) return;
+  const version = pageVersion;
+  let matches = [];
+  try { matches = await request('/api/matches'); } catch {}
+  if (!isChatPage(version, 'matches')) return;
+  state.availableMatches = matches;
+  $('#content').innerHTML = messagesPage();
+  bindPage();
+}
+
+async function loadChats() {
+  if (!ensureAuth() || state.messagesView !== 'list') return;
+  const version = pageVersion;
+  let matches = [];
+  try { matches = await request('/api/chats'); } catch {}
+  if (!isChatPage(version, 'list')) return;
+  state.matches = matches;
+  state.chatsLoaded = true;
+  $('#content').innerHTML = messagesPage();
+  bindPage();
+}
 function stopChatPolling() { if (state.chatPoller) { clearInterval(state.chatPoller); state.chatPoller = null; } }
 function openChat(id) { stopChatPolling(); if (!state.startedChats.includes(id)) { state.startedChats.push(id); localStorage.setItem('tm_started_chats', JSON.stringify(state.startedChats)); request('/api/chats', { method: 'POST', body: JSON.stringify({ user_id: state.availableMatches.find((item) => item.id === id)?.user_id || chatItems().find((item) => item.id === id)?.userId || id }) }).catch(() => {}); } state.activeMatchId = id; state.messagesView = 'chat'; state.chatMessages = []; renderPage(); loadMessages(); state.chatPoller = setInterval(() => { if (state.current === 'messages' && state.messagesView === 'chat') loadMessages(); }, 5000); }
 
@@ -193,7 +264,7 @@ async function hydrateChatMatches() {
 }
 
 function ensureAuth() { if (!state.token) { showAuth('login'); setNotice('Сначала войдите или зарегистрируйтесь', 'error'); return false; } return true; }
-async function loadProfile() { if (!ensureAuth()) return; try { const data = await request('/api/profile'); const form = $('#profile-form'); Object.entries(data).forEach(([key, value]) => { const input = form?.elements[key]; if (value == null) return; if (key === 'subjects' && Array.isArray(value)) { if (!form) return; form.querySelectorAll('input[name=subject_choice]').forEach((choice) => { choice.checked = value.includes(choice.value); }); if (input?.multiple) [...input.options].forEach((option) => { option.selected = value.includes(option.value); }); return; } if (input) input.value = value; }); if (data.education_level) { state.profileEducation = data.education_level; localStorage.setItem('tm_profile_education', data.education_level); } if (data.hours_per_week) { state.profileHours = Number(data.hours_per_week); localStorage.setItem('tm_profile_hours', String(state.profileHours)); } if (Array.isArray(data.subjects)) { state.profileSubjects = data.subjects; localStorage.setItem('tm_profile_subjects', JSON.stringify(data.subjects)); } document.querySelectorAll('[data-edit-field]').forEach((row) => { const control = row.querySelector('.inline-edit-control'); const display = row.querySelector('.field-display'); if (control && display) { if (control.name === 'education_level') display.textContent = ({ ege: 'ЕГЭ', oge: 'ОГЭ', university: 'Университет' })[control.value] || 'Уровень обучения'; else if (control.name === 'hours_per_week') display.textContent = `${control.value || 0} часов в неделю`; else display.textContent = control.value || (control.name === 'display_name' ? 'Ваше имя' : 'Расскажите о своих целях'); } }); if ($('#profile-result')) $('#profile-result').textContent = JSON.stringify(data, null, 2); } catch (error) { if (!error.message.includes('(404)')) setNotice(error.message, 'error'); } }
+async function loadProfile() { if (!ensureAuth()) return; const version = pageVersion; try { const data = await request('/api/profile'); if (pageVersion !== version || !state.token) return; const form = $('#profile-form'); Object.entries(data).forEach(([key, value]) => { const input = form?.elements[key]; if (value == null) return; if (key === 'subjects' && Array.isArray(value)) { if (!form) return; form.querySelectorAll('input[name=subject_choice]').forEach((choice) => { choice.checked = value.includes(choice.value); }); if (input?.multiple) [...input.options].forEach((option) => { option.selected = value.includes(option.value); }); return; } if (input) input.value = value; }); if (data.education_level) { state.profileEducation = data.education_level; localStorage.setItem('tm_profile_education', data.education_level); } if (data.hours_per_week) { state.profileHours = Number(data.hours_per_week); localStorage.setItem('tm_profile_hours', String(state.profileHours)); } if (Array.isArray(data.subjects)) { state.profileSubjects = data.subjects; localStorage.setItem('tm_profile_subjects', JSON.stringify(data.subjects)); } document.querySelectorAll('[data-edit-field]').forEach((row) => { const control = row.querySelector('.inline-edit-control'); const display = row.querySelector('.field-display'); if (control && display) { if (control.name === 'education_level') display.textContent = ({ ege: 'ЕГЭ', oge: 'ОГЭ', university: 'Университет' })[control.value] || 'Уровень обучения'; else if (control.name === 'hours_per_week') display.textContent = `${control.value || 0} часов в неделю`; else display.textContent = control.value || (control.name === 'display_name' ? 'Ваше имя' : 'Расскажите о своих целях'); } }); if ($('#profile-result')) $('#profile-result').textContent = JSON.stringify(data, null, 2); } catch (error) { if (pageVersion === version && state.token && !error.message.includes('(404)')) setNotice(error.message, 'error'); } }
 function bindMobileProfileDrawer() { const panel = document.querySelector('.profile-summary'); if (!panel) return; panel.addEventListener('click', (event) => { if (event.target.closest('button')) return; panel.classList.toggle('is-open'); }); }
 
 function bindInlineProfileFields() { document.querySelectorAll('[data-edit-field]').forEach((row) => { const control = row.querySelector('.inline-edit-control'); const display = row.querySelector('.field-display'); const edit = row.querySelector('.edit-field'); if (!control || !display) return; const sync = () => { if (control.name === 'education_level') { const labels = { ege: 'ЕГЭ', oge: 'ОГЭ', university: 'Университет' }; display.textContent = labels[control.value] || 'Уровень обучения'; } else if (control.name === 'hours_per_week') display.textContent = `${control.value || 0} часов в неделю`; else display.textContent = control.value || (control.name === 'display_name' ? 'Ваше имя' : 'Расскажите о своих целях'); }; const open = () => { display.classList.add('hidden'); control.classList.remove('hidden'); edit?.classList.add('active'); control.focus(); if (typeof control.setSelectionRange === 'function') { const end = control.value.length; control.setSelectionRange(end, end); } }; const close = () => { sync(); control.classList.add('hidden'); display.classList.remove('hidden'); edit?.classList.remove('active'); }; row.addEventListener('click', (event) => { if (event.target !== control && event.target !== edit) open(); }); edit?.addEventListener('click', (event) => { event.stopPropagation(); open(); }); control.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); close(); } }); control.addEventListener('blur', close); control.addEventListener('change', close); control.addEventListener('input', sync); }); }
@@ -205,13 +276,13 @@ async function saveProfile(event) { event.preventDefault(); if (!ensureAuth()) r
 
 function renderFeedCards(data) { const list = $('#feed-list'); if (!list) return; list.className = 'cards-grid feed-deck'; list.innerHTML = data.length ? data.map((profile, index) => { const image = avatarUrl(profile.avatar_url); const matchedSubjects = profile.matched_subjects || profile.subjects || []; return `<article class="profile-card deck-card feed-profile-card" data-card data-index="${index}" style="${image ? `background-image:url('${esc(image)}')` : ''}"><div class="feed-card-shade"></div><div class="feed-card-content"><div class="feed-card-top"></div><div class="feed-card-copy"><h3>${esc(profile.display_name || profile.email || 'Пользователь')}</h3><p>${esc(profile.bio || 'Описание не заполнено')}</p><div class="feed-card-meta"><span>${esc(educationLabel(profile.education_level))}</span><span>${Number(profile.hours_per_week || 0) || '—'} ч/нед</span>${matchedSubjects.map((subject) => `<span>${esc(SUBJECTS[subject] || subject)}</span>`).join('')}${profile.price_per_hour ? `<span>${profile.price_per_hour} ₽/ч</span>` : ''}</div></div><div class="swipe-actions"><button class="swipe dislike" data-swipe="dislike" data-id="${profile.user_id}" aria-label="Пропустить">×</button><button class="swipe like" data-swipe="like" data-id="${profile.user_id}" aria-label="Нравится">♡</button></div></div></article>`; }).join('') : '<div class="empty-state">Подходящих анкет пока нет.</div>'; document.querySelectorAll('[data-swipe]').forEach((button) => button.onclick = () => swipe(button.dataset.id, button.dataset.swipe)); bindSwipeGestures(); }
 
-async function loadFeed() { if (!ensureAuth()) return; try { renderFeedCards(await request('/api/feed?limit=20')); } catch { renderFeedCards(DEMO_FEED); } }
+async function loadFeed() { if (!ensureAuth()) return; const version = pageVersion; try { const profiles = await request('/api/feed?limit=20'); if (isCurrentPage(version, 'feed')) renderFeedCards(profiles); } catch { if (isCurrentPage(version, 'feed')) renderFeedCards(DEMO_FEED); } }
 
 function bindSwipeGestures() { document.querySelectorAll('[data-card]').forEach((card) => { let startX = 0; let dx = 0; card.addEventListener('pointerdown', (event) => { startX = event.clientX; dx = 0; card.setPointerCapture?.(event.pointerId); card.classList.add('dragging'); }); card.addEventListener('pointermove', (event) => { if (!startX) return; dx = event.clientX - startX; card.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; }); card.addEventListener('pointerup', () => { if (!startX) return; card.classList.remove('dragging'); const id = card.querySelector('[data-id]')?.dataset.id; if (Math.abs(dx) > 90 && id) { const action = dx > 0 ? 'like' : 'dislike'; card.classList.add(dx > 0 ? 'swipe-out-right' : 'swipe-out-left'); setTimeout(() => swipe(id, action), 160); } else card.style.transform = ''; startX = 0; }); }); }
 async function swipe(id, action) { try { const data = await request('/api/swipes', { method: 'POST', body: JSON.stringify({ target_id: Number(id), action }) }); setNotice(data.matched ? 'Мэтч создан ✦' : `Действие «${action}» сохранено`, 'success'); loadFeed(); } catch (error) { setNotice(error.message, 'error'); } }
-async function loadMessages() { if (!ensureAuth()) return; const id = state.activeMatchId; if (!id) return setNotice('Укажите ID мэтча', 'error'); try { const data = await request(`/api/chats/${id}/messages`); state.chatMessages = data; const messages = $('#messages'); if (!messages) return; messages.innerHTML = data.length ? data.map((message) => { const person = chatItems().find((item) => item.userId === message.sender_id); const senderName = message.sender_id === state.user?.user_id ? 'Вы' : (person?.name || 'Собеседник'); return `<div class="message"><span>${esc(senderName)}</span><p>${esc(message.text)}</p><small>${new Date(message.created_at).toLocaleString('ru-RU')}</small></div>`; }).join('') : '<div class="empty-state">Сообщений пока нет.</div>'; } catch (error) { setNotice(error.message, 'error'); } }
-async function sendMessage(event) { event.preventDefault(); if (!ensureAuth()) return; const id = state.activeMatchId; const text = $('#message-text').value.trim(); if (!id || !text) return setNotice('Выберите собеседника и введите сообщение', 'error'); try { await request(`/api/chats/${id}/messages`, { method: 'POST', body: JSON.stringify({ text }) }); $('#message-text').value = ''; loadMessages(); } catch (error) { setNotice(error.message, 'error'); } }
-async function loadNotifications() { if (!ensureAuth()) return; let data; try { data = await request('/api/notifications'); } catch { data = DEMO_NOTIFICATIONS; } const list = $('#notifications-list'); if (!list) return; list.className = 'list-panel notifications-feed'; list.innerHTML = data.length ? data.map((item) => `<article class="notification-item ${item.is_read ? '' : 'unread'}"><span class="notification-icon ${esc(item.type || 'system')}">${item.type === 'message' ? '✉' : item.type === 'match' ? '♡' : '◷'}</span><div><b>${esc(item.title)}</b><small>${esc(item.body || '')} · ${item.created_at ? new Date(item.created_at).toLocaleString('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</small></div></article>`).join('') : '<div class="empty-state">Новых уведомлений пока нет.</div>'; }
+async function loadMessages() { if (!ensureAuth()) return; const version = pageVersion; const id = state.activeMatchId; if (!id) return setNotice('Укажите ID мэтча', 'error'); try { const data = await request(`/api/chats/${id}/messages`); if (!isChatPage(version, 'chat') || state.activeMatchId !== id) return; state.chatMessages = data; const messages = $('#messages'); if (!messages) return; messages.innerHTML = data.length ? data.map((message) => { const person = chatItems().find((item) => item.userId === message.sender_id); const senderName = message.sender_id === state.user?.user_id ? 'Вы' : (person?.name || 'Собеседник'); return `<div class="message"><span>${esc(senderName)}</span><p>${esc(message.text)}</p><small>${new Date(message.created_at).toLocaleString('ru-RU')}</small></div>`; }).join('') : '<div class="empty-state">Сообщений пока нет.</div>'; } catch (error) { if (isChatPage(version, 'chat')) setNotice(error.message, 'error'); } }
+async function sendMessage(event) { event.preventDefault(); if (!ensureAuth()) return; const version = pageVersion; const id = state.activeMatchId; const text = $('#message-text').value.trim(); if (!id || !text) return setNotice('Выберите собеседника и введите сообщение', 'error'); try { await request(`/api/chats/${id}/messages`, { method: 'POST', body: JSON.stringify({ text }) }); if (!isChatPage(version, 'chat') || state.activeMatchId !== id) return; $('#message-text').value = ''; loadMessages(); } catch (error) { if (isChatPage(version, 'chat')) setNotice(error.message, 'error'); } }
+async function loadNotifications() { if (!ensureAuth()) return; const version = pageVersion; let data; try { data = await request('/api/notifications'); } catch { data = DEMO_NOTIFICATIONS; } if (!isCurrentPage(version, 'notifications')) return; const list = $('#notifications-list'); if (!list) return; list.className = 'list-panel notifications-feed'; list.innerHTML = data.length ? data.map((item) => `<article class="notification-item ${item.is_read ? '' : 'unread'}"><span class="notification-icon ${esc(item.type || 'system')}">${item.type === 'message' ? '✉' : item.type === 'match' ? '♡' : '◷'}</span><div><b>${esc(item.title)}</b><small>${esc(item.body || '')} · ${item.created_at ? new Date(item.created_at).toLocaleString('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</small></div></article>`).join('') : '<div class="empty-state">Новых уведомлений пока нет.</div>'; }
 
 
 function openProfileBuilder() { const modal = $('#modal'); const content = $('#modal-content'); if (!modal || !content) return; modal.classList.remove('hidden'); content.className = 'modal profile-builder-modal'; content.innerHTML = `<button class="modal-close" id="modal-close" aria-label="Закрыть">×</button>${profileConstructorMarkup()}`; $('#modal-close').onclick = closeModal; bindPage(); loadProfile(); }
@@ -224,7 +295,7 @@ function closeModal() { $('#modal').classList.add('hidden'); $('#modal-content')
 function showDeleteConfirm() { $('#modal').classList.remove('hidden'); $('#modal-content').innerHTML = `<button class="modal-close" id="modal-close">×</button><span class="eyebrow">ACCOUNT / DELETE</span><h2>Удалить аккаунт?</h2><p class="muted">Профиль, анкета, мэтчи, сообщения и группы будут удалены без возможности восстановления.</p><div class="confirm-actions"><button class="ghost-btn" id="cancel-delete">Отмена</button><button class="danger-btn primary-btn" id="confirm-delete">Удалить аккаунт</button></div>`; $('#modal-close').onclick=closeModal; $('#cancel-delete').onclick=closeModal; $('#confirm-delete').onclick=deleteAccount; }
 function clearLocalProfile() { ['tm_profile_configured','tm_profile_name','tm_profile_photo','tm_profile_education','tm_profile_hours','tm_profile_subjects','tm_profile_owner'].forEach((key) => localStorage.removeItem(key)); state.profileConfigured = false; state.profileName = ''; state.profilePhoto = ''; state.profileEducation = 'ege'; state.profileHours = 6; state.profileSubjects = ['math']; }
 
-async function deleteAccount() { try { await request('/api/me',{method:'DELETE'}); state.token=''; state.user=null; localStorage.removeItem('tm_token'); clearLocalProfile(); closeModal(); render(); } catch(error){setNotice(error.message,'error');} }
+async function deleteAccount() { try { await request('/api/me',{method:'DELETE'}); clearSession(); clearLocalProfile(); closeModal(); render(); } catch(error){setNotice(error.message,'error');} }
 async function submitAuth(event, mode) { event.preventDefault(); const data = Object.fromEntries(new FormData(event.target)); try { const result = await request(`/api/auth/${mode}`, { method: 'POST', body: JSON.stringify(data) }); const savedOwner = localStorage.getItem('tm_profile_owner'); if (savedOwner && savedOwner !== String(result.user_id)) clearLocalProfile(); state.token = result.token; state.user = result; state.current = 'feed'; localStorage.setItem('tm_token', result.token); closeModal(); updateIdentity(); setNotice(mode === 'login' ? 'Вход выполнен' : 'Аккаунт создан и вход выполнен', 'success'); render(); } catch (error) { setNotice(error.message, 'error'); } }
 
 render();

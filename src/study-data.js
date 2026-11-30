@@ -1,0 +1,53 @@
+export function matchName(match) {
+  const role = match.role === 'student' ? 'Ученик' : 'Преподаватель';
+  return match.display_name?.trim() || `${role} #${match.user_id}`;
+}
+
+export function eventTargets(user, groups, matches) {
+  const owned = user.role === 'tutor' ? groups.filter((group) => group.tutor_id === user.user_id) : [];
+  return [
+    ...owned.map((group) => ({ key: `group:${group.id}`, group_id: group.id, label: `Группа · ${group.name}` })),
+    ...matches.map((match) => ({ key: `match:${match.id}`, match_id: match.id, label: `Личный мэтч · ${matchName(match)}` })),
+  ];
+}
+
+export function httpUrl(value) {
+  const text = String(value || '').trim();
+  if (!/^https?:\/\//i.test(text)) return null;
+  try {
+    const url = new URL(text);
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export function localDateToIso(value) {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value || '');
+  if (!parts) return null;
+  const [year, month, day, hour, minute] = parts.slice(1).map(Number);
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime()) || date.getFullYear() !== year || date.getMonth() + 1 !== month
+    || date.getDate() !== day || date.getHours() !== hour || date.getMinutes() !== minute) return null;
+  return date.toISOString();
+}
+
+export function eventPayload(fields, targets) {
+  const title = String(fields.title || '').trim();
+  const validType = fields.event_type === 'lesson' || fields.event_type === 'homework';
+  if (!title || title.length > 160 || !validType) throw new Error('Укажите название и тип события.');
+  const target = targets.find(({ key }) => key === fields.target);
+  if (!target) throw new Error('Выберите группу или личный мэтч из списка.');
+  const date = localDateToIso(fields.date);
+  if (!date) throw new Error('Укажите корректные дату и время.');
+  const resource = String(fields.resource || '').trim();
+  const url = httpUrl(resource);
+  if (resource && !url) throw new Error('Введите ссылку, начинающуюся с http:// или https://, без логина и пароля.');
+  return {
+    title,
+    event_type: fields.event_type,
+    ...(target.group_id != null ? { group_id: target.group_id } : { match_id: target.match_id }),
+    ...(fields.event_type === 'lesson' ? { scheduled_at: date } : { due_date: date }),
+    ...(url ? { resource_link: url } : {}),
+  };
+}
