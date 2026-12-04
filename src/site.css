@@ -39,7 +39,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 button, input, textarea, select { font: inherit; }
-button { cursor: pointer; }
+button { border: 0; cursor: pointer; }
 button:disabled { cursor: default; }
 a { color: var(--accent); }
 

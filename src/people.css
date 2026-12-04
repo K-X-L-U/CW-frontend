@@ -92,3 +92,8 @@
   .account-layout { grid-template-columns: 1fr; }
   .feed-decisions > button { flex: 1 1 110px; padding-inline: 8px; }
 }
+
+@media (max-width: 340px) {
+  .feed-person-info { gap: 8px; }
+  .feed-controls { margin-bottom: 8px; }
+}
