@@ -1,5 +1,16 @@
 const pageSize = 100;
 
+export function canManageContextEvent(target, event) {
+  if (!target.canCreate || !event || !Number.isSafeInteger(event.id) || event.id < 1
+    || !Number.isSafeInteger(target.actorId) || target.actorId < 1
+    || !Number.isSafeInteger(target.id) || target.id < 1 || !Object.hasOwn(event, 'created_by')) return false;
+  if (target.kind === 'group') {
+    return target.ownerId === target.actorId && event.group_id === target.id && event.match_id == null;
+  }
+  return target.kind === 'match' && event.match_id === target.id && event.group_id == null
+    && event.created_by === target.actorId;
+}
+
 export function splitContextEventsByTime(dayRows, now) {
   const upcoming = [];
   const past = [];

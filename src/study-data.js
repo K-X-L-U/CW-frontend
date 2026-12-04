@@ -13,7 +13,8 @@ export function eventTargets(user, groups, matches) {
 
 export function httpUrl(value) {
   const text = String(value || '').trim();
-  if (!/^https?:\/\//i.test(text)) return null;
+  const authority = /^https?:\/\/([^/?#]+)/i.exec(text)?.[1];
+  if (!authority || authority.includes('@') || /[\\\p{Cc}]/u.test(text)) return null;
   try {
     const url = new URL(text);
     return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
@@ -32,13 +33,11 @@ export function localDateToIso(value) {
   return date.toISOString();
 }
 
-export function eventPayload(fields, targets) {
+function eventFields(fields, preservedDate) {
   const title = String(fields.title || '').trim();
   const validType = fields.event_type === 'lesson' || fields.event_type === 'homework';
   if (!title || title.length > 160 || !validType) throw new Error('Укажите название и тип события.');
-  const target = targets.find(({ key }) => key === fields.target);
-  if (!target) throw new Error('Выберите группу или личный мэтч из списка.');
-  const date = localDateToIso(fields.date);
+  const date = preservedDate ?? localDateToIso(fields.date);
   if (!date) throw new Error('Укажите корректные дату и время.');
   const resource = String(fields.resource || '').trim();
   const url = httpUrl(resource);
@@ -46,10 +45,39 @@ export function eventPayload(fields, targets) {
   return {
     title,
     event_type: fields.event_type,
-    ...(target.group_id != null ? { group_id: target.group_id } : { match_id: target.match_id }),
     ...(fields.event_type === 'lesson' ? { scheduled_at: date } : { due_date: date }),
-    ...(url ? { resource_link: url } : {}),
+    resource_link: url,
   };
+}
+
+export function eventPayload(fields, targets) {
+  const target = targets.find(({ key }) => key === fields.target);
+  if (!target) throw new Error('Выберите группу или личный мэтч из списка.');
+  const { resource_link, ...payload } = eventFields(fields);
+  return {
+    ...payload,
+    ...(target.group_id != null ? { group_id: target.group_id } : { match_id: target.match_id }),
+    ...(resource_link ? { resource_link } : {}),
+  };
+}
+
+export function eventDateInput(event) {
+  const raw = eventDateValue(event);
+  const local = parseEventDate(raw);
+  if (!local) return null;
+  const pad = (value) => String(value).padStart(2, '0');
+  return {
+    date: calendarDateKey(local),
+    time: `${pad(local.getHours())}:${pad(local.getMinutes())}`,
+    original: raw,
+  };
+}
+
+export function eventUpdatePayload(fields, current) {
+  const input = eventDateInput(current);
+  // A minute-only input cannot represent stored fractions or distinguish repeated DST times.
+  const preservedDate = input && fields.date === `${input.date}T${input.time}` ? input.original : undefined;
+  return eventFields(fields, preservedDate);
 }
 
 export function calendarDateKey(date) {
@@ -71,11 +99,14 @@ function parseEventDate(raw) {
   return date && Number.isFinite(date.getTime()) ? date : null;
 }
 
-export function calendarEventDate(event) {
-  const raw = event.event_type === 'homework'
+function eventDateValue(event) {
+  return event.event_type === 'homework'
     ? event.due_date ?? event.scheduled_at
     : event.scheduled_at ?? event.due_date;
-  return parseEventDate(raw);
+}
+
+export function calendarEventDate(event) {
+  return parseEventDate(eventDateValue(event));
 }
 
 export function calendarEventOrder(event) {

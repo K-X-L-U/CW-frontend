@@ -1,6 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadContextEventPage, splitContextEventsByTime } from '../src/context-events-data.js';
+import { canManageContextEvent, loadContextEventPage, splitContextEventsByTime } from '../src/context-events-data.js';
+
+test('групповое событие редактирует фактический владелец, даже если автор неизвестен', () => {
+  const group = { kind: 'group', id: 8, actorId: 12, ownerId: 12, canCreate: true };
+  const event = { id: 4, group_id: 8, match_id: null, created_by: null };
+  assert.equal(canManageContextEvent(group, event), true);
+  assert.equal(canManageContextEvent(group, { ...event, created_by: 18 }), true);
+  assert.equal(canManageContextEvent({ ...group, actorId: 18 }, event), false);
+  assert.equal(canManageContextEvent({ ...group, canCreate: false }, event), false);
+  assert.equal(canManageContextEvent(group, { id: 4, group_id: 8, match_id: null }), false);
+  assert.equal(canManageContextEvent(group, { ...event, group_id: 3 }), false);
+  assert.equal(canManageContextEvent(group, { ...event, match_id: 2 }), false);
+  assert.equal(canManageContextEvent(group, { ...event, id: 0 }), false);
+  assert.equal(canManageContextEvent(group, { ...event, id: '4' }), false);
+});
+
+test('личное событие редактирует только автор в текущем мэтче', () => {
+  const match = { kind: 'match', id: 8, actorId: 12, canCreate: true };
+  const event = { id: 4, match_id: 8, group_id: null, created_by: 12 };
+  assert.equal(canManageContextEvent(match, event), true);
+  assert.equal(canManageContextEvent(match, { ...event, created_by: null }), false);
+  assert.equal(canManageContextEvent(match, { ...event, created_by: 11 }), false);
+  assert.equal(canManageContextEvent(match, { ...event, match_id: 9 }), false);
+  assert.equal(canManageContextEvent(match, { ...event, group_id: 8 }), false);
+  assert.equal(canManageContextEvent({ ...match, canCreate: false }, event), false);
+  assert.equal(canManageContextEvent({ ...match, actorId: undefined }, event), false);
+});
 
 test('прошедшее событие и ближайшее предстоящее могут приходиться на один день', () => {
   const day = '2026-12-04';

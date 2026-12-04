@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   calendarDateKey, calendarEventDate, calendarEventOrder, calendarMonthDays,
-  eventPayload, eventTargets, httpUrl, localDateToIso, matchName,
+  eventDateInput, eventPayload, eventTargets, eventUpdatePayload, httpUrl, localDateToIso, matchName,
 } from '../src/study-data.js';
 
 const groups = [{ id: 1, tutor_id: 12, name: 'Подготовка' }, { id: 2, tutor_id: 13, name: 'Другая группа' }];
@@ -49,10 +49,52 @@ test('локальное время переводится в UTC с учёто�
 test('ссылки разрешают только абсолютные HTTP(S) URL без учётных данных', () => {
   assert.equal(httpUrl(' https://example.org/course '), 'https://example.org/course');
   assert.equal(httpUrl('http://localhost:8080/file'), 'http://localhost:8080/file');
-  for (const invalid of ['javascript:alert(1)', 'data:text/html,test', '//example.org', 'https:example.org', 'https://user:pass@example.org']) {
+  for (const invalid of [
+    'javascript:alert(1)', 'data:text/html,test', '//example.org', 'https:example.org',
+    'https://user:pass@example.org', 'https://@example.org', 'https:///example.org', 'https://exam\nple.org',
+    'https://example.org\\path',
+  ]) {
     assert.equal(httpUrl(invalid), null);
     assert.throws(() => eventPayload({ ...fields, resource: invalid }, eventTargets({ role: 'tutor', user_id: 12 }, groups, matches)));
   }
+});
+
+test('редактирование сохраняет секунды, дробь и второе повторение часа после перевода часов', () => {
+  const previous = process.env.TZ;
+  try {
+    process.env.TZ = 'America/New_York';
+    const raw = '2026-11-01T06:30:25.123456Z';
+    const item = { id: 2, match_id: 8, created_by: 44, event_type: 'lesson', scheduled_at: raw };
+    assert.deepEqual(eventDateInput(item), { date: '2026-11-01', time: '01:30', original: raw });
+    assert.equal(localDateToIso('2026-11-01T01:30'), '2026-11-01T05:30:00.000Z');
+    assert.deepEqual(eventUpdatePayload({
+      title: ' Перенос ', event_type: 'homework', date: '2026-11-01T01:30', resource: ' ',
+      id: item.id, match_id: item.match_id, created_by: item.created_by, target: 'match:8',
+    }, item), {
+      title: 'Перенос', event_type: 'homework', due_date: raw, resource_link: null,
+    });
+    assert.deepEqual(eventUpdatePayload({
+      title: 'Перенос', event_type: 'lesson', date: '2026-11-02T01:30', resource: 'HTTPS://Example.org:443',
+    }, item), {
+      title: 'Перенос', event_type: 'lesson', scheduled_at: '2026-11-02T06:30:00.000Z',
+      resource_link: 'https://example.org/',
+    });
+    assert.throws(() => eventUpdatePayload({
+      title: 'Перенос', event_type: 'lesson', date: '2026-03-08T02:30',
+    }, item), /корректные дату и время/);
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
+
+test('старое событие без даты можно снабдить датой, а старую ссылку убрать', () => {
+  const item = { id: 2, group_id: 12, created_by: null, event_type: 'lesson', resource_link: 'old-link' };
+  const date = '2026-12-01T10:00';
+  assert.equal(eventDateInput(item), null);
+  assert.deepEqual(eventUpdatePayload({ title: 'Урок', event_type: 'lesson', date }, item), {
+    title: 'Урок', event_type: 'lesson', scheduled_at: localDateToIso(date), resource_link: null,
+  });
 });
 
 test('календарные недели начинаются в понедельник и пересекают границу года', () => {

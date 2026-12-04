@@ -100,8 +100,9 @@
 
 .context-events [data-loading],
 .context-events-feedback,
+.context-events [data-schedule-error],
 .context-events [data-success] { margin: 8px 0; overflow-wrap: anywhere; }
-.context-events :is([data-loading], [data-success], .context-events-feedback):empty {
+.context-events :is([data-loading], [data-success], [data-schedule-error], .context-events-feedback):empty {
   margin: 0;
 }
 .context-events [data-success] { color: var(--green); font-weight: 800; }
@@ -124,6 +125,12 @@
 .context-events-list li > div { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .context-events-list small { color: var(--muted); }
 .context-events-list a { width: fit-content; }
+.context-events-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
 
 .context-events .context-events-nearest {
   display: grid;

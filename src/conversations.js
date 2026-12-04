@@ -180,7 +180,7 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
       mountEventMenu(panel.querySelector('[data-chat-event-menu]'), {
         request,
         esc,
-        target: { kind: 'match', id: chat.id, name: chat.name, canCreate: true },
+        target: { kind: 'match', id: chat.id, name: chat.name, actorId: accountId, canCreate: validId(accountId) },
         signal,
       });
 

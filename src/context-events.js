@@ -1,5 +1,5 @@
-import { calendarDateKey, calendarEventDate, calendarMonthDays, eventPayload, httpUrl } from './study-data.js';
-import { loadContextEventPage, splitContextEventsByTime } from './context-events-data.js';
+import { calendarDateKey, calendarEventDate, calendarMonthDays, eventDateInput, eventPayload, eventUpdatePayload, httpUrl } from './study-data.js';
+import { canManageContextEvent, loadContextEventPage, splitContextEventsByTime } from './context-events-data.js';
 import './context-events.css';
 
 const dateLabel = new Intl.DateTimeFormat('ru', { dateStyle: 'full' });
@@ -16,6 +16,7 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
   const targetField = target.kind === 'group' ? 'group_id' : 'match_id';
   const recipient = target.kind === 'group' ? `Группа «${target.name}»` : target.name;
   const key = `${target.kind}:${id}`;
+  const context = { ...target, id };
   const uid = `context-events-${++dialogNumber}`;
   const lifetime = new AbortController();
   const dialog = document.createElement('dialog');
@@ -29,6 +30,7 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
   <div class="context-events-body">
     <section data-schedule hidden>
       <p data-success role="status"></p>
+      <p data-schedule-error role="alert"></p>
       <div class="context-events-toolbar">
         <h3 data-month aria-live="polite"></h3>
         <div>
@@ -88,6 +90,9 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
   const loading = find('[data-loading]');
   const selectedLabel = find('[data-selected]');
   const events = new Map();
+  const unavailableEvents = new Set();
+  const submit = form?.querySelector('[type=submit]');
+  const back = form?.querySelector('[data-cancel]');
   let selectedDate = new Date();
   let offset = 0;
   let previousPage = '';
@@ -95,6 +100,8 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
   let complete = false;
   let saving = false;
   let fixedDate = '';
+  let editing = null;
+  let editList = null;
 
   function cleanup() {
     if (lifetime.signal.aborted) return;
@@ -117,6 +124,10 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
     return dayRows;
   }
 
+  function canManage(item) {
+    return complete && !fetching && !unavailableEvents.has(item?.id) && canManageContextEvent(context, item);
+  }
+
   function eventList(rows) {
     return `<ul class="context-events-list">${rows.map(({ item, date }) => {
       const homework = item.event_type === 'homework';
@@ -126,6 +137,11 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
         <div><small>${homework ? 'Домашнее задание' : 'Урок'}</small>
           <strong>${esc(item.title)}</strong>
           ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Материалы <span aria-hidden="true">↗</span></a>` : ''}
+          ${canManage(item) ? `
+            <div class="context-events-row-actions">
+              <button type="button" class="ui-button ui-button-outline" data-edit-event="${item.id}"
+                aria-label="Изменить: ${esc(item.title)}">Изменить</button>
+            </div>` : ''}
         </div>
       </li>`;
     }).join('')}</ul>`;
@@ -210,6 +226,7 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
   }
 
   function showSchedule() {
+    editing = null;
     if (form) form.hidden = true;
     schedule.hidden = false;
     title.textContent = 'Расписание';
@@ -219,24 +236,50 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
     loadEvents();
   }
 
-  function showEditor(date = null) {
+  function showEditor({ date = null, item = null } = {}) {
     if (!form) return;
-    title.textContent = 'Новое событие';
+    editing = item;
+    title.textContent = item ? 'Изменить событие' : 'Новое событие';
+    submit.textContent = item ? 'Сохранить изменения' : 'Добавить событие';
+    back.textContent = item ? 'Назад к расписанию' : 'Отмена';
     fixedDate = date ? calendarDateKey(date) : '';
     form.reset();
-    form.elements.date.value = fixedDate || calendarDateKey(selectedDate);
+    const stored = item ? eventDateInput(item) : null;
+    form.elements.date.value = stored?.date || fixedDate || calendarDateKey(selectedDate);
     form.elements.date.disabled = Boolean(fixedDate);
+    if (item) {
+      form.elements.title.value = item.title;
+      form.elements.event_type.value = item.event_type;
+      form.elements.resource.value = item.resource_link ?? '';
+      form.elements.time.value = stored?.time ?? '';
+    }
     find('[data-date-field]').hidden = Boolean(fixedDate);
     const formDate = find('[data-form-date]');
     formDate.hidden = !fixedDate;
     formDate.textContent = date ? dateLabel.format(date) : '';
     find('[data-feedback]').textContent = '';
     find('[data-success]').textContent = '';
+    find('[data-schedule-error]').textContent = '';
     updateTimeLabel();
     schedule.hidden = true;
     form.hidden = false;
     body.scrollTop = 0;
     if (dialog.open) form.elements.title.focus({ preventScroll: true });
+  }
+
+  function recoverUnavailableEvent(error, item) {
+    if (error.status !== 403 && error.status !== 404) return false;
+    unavailableEvents.add(item.id);
+    events.clear();
+    offset = 0;
+    previousPage = '';
+    complete = false;
+    editList = null;
+    showSchedule();
+    find('[data-schedule-error]').textContent = error.status === 403
+      ? 'У вас больше нет права изменять это событие.'
+      : 'Событие больше недоступно.';
+    return true;
   }
 
   function moveMonth(step) {
@@ -272,9 +315,21 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
     }
     if (!button || saving) return;
     if (button === retry) loadEvents();
-    if (button.hasAttribute('data-create')) showEditor(selectedDate);
-    if (button.hasAttribute('data-cancel')) {
-      if (fixedDate) {
+    if (button.hasAttribute('data-create')) showEditor({ date: selectedDate });
+    if (button.dataset.editEvent) {
+      const item = events.get(Number(button.dataset.editEvent));
+      if (canManage(item)) {
+        editList = history.contains(button) ? history : find('[data-events]');
+        showEditor({ item });
+      }
+    }
+    if (button === back) {
+      if (editing) {
+        const eventId = editing.id;
+        showSchedule();
+        (editList?.querySelector(`[data-edit-event="${eventId}"]`) ?? selectedLabel).focus();
+        editList = null;
+      } else if (fixedDate) {
         showSchedule();
         find('[data-create]').focus();
       } else cleanup();
@@ -298,28 +353,31 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
   form?.elements.event_type.addEventListener('change', updateTimeLabel);
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (saving || lifetime.signal.aborted) return;
+    if (saving || lifetime.signal.aborted || form.hidden) return;
     const feedback = find('[data-feedback]');
     const fieldset = form.querySelector('fieldset');
-    const submit = form.querySelector('[type=submit]');
+    const current = editing;
     try {
-      const { time, date, ...fields } = Object.fromEntries(new FormData(form));
-      const payload = eventPayload({ ...fields, target: key, date: `${fixedDate || date}T${time}` },
-        [{ key, [targetField]: id }]);
+      const { time, date, ...values } = Object.fromEntries(new FormData(form));
+      const fields = { ...values, date: `${fixedDate || date}T${time}` };
+      const payload = current
+        ? eventUpdatePayload(fields, current)
+        : eventPayload({ ...fields, target: key }, [{ key, [targetField]: id }]);
       const submittedDate = calendarEventDate(payload);
       saving = true;
       fieldset.disabled = true;
       feedback.textContent = 'Сохраняем событие…';
-      const saved = await request('/api/events', {
-        method: 'POST', body: JSON.stringify(payload), signal: lifetime.signal,
+      const path = current ? `/api/events/${current.id}` : '/api/events';
+      const saved = await request(path, {
+        method: current ? 'PUT' : 'POST', body: JSON.stringify(payload), signal: lifetime.signal,
       });
       if (lifetime.signal.aborted) return;
       events.set(saved.id, saved);
       selectedDate = calendarEventDate(saved) || submittedDate;
       showSchedule();
-      find('[data-success]').textContent = 'Событие добавлено.';
+      find('[data-success]').textContent = current ? 'Изменения сохранены.' : 'Событие добавлено.';
     } catch (error) {
-      if (!lifetime.signal.aborted) {
+      if (!lifetime.signal.aborted && !(current && recoverUnavailableEvent(error, current))) {
         feedback.textContent = error.message || 'Не удалось сохранить событие.';
       }
     } finally {

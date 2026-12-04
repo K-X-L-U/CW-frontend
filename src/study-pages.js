@@ -90,9 +90,14 @@ function mountGroups({ root, find, active, call, request, user, esc, signal }) {
     groupTitle.textContent = group?.name ?? '';
     if (!group) return;
     eventContext = new AbortController();
+    const ownsGroup = tutor && Number.isSafeInteger(user.user_id) && user.user_id > 0
+      && Number.isSafeInteger(group.id) && group.id > 0 && group.tutor_id === user.user_id;
     mountEventMenu(eventMenu, {
       request, esc,
-      target: { kind: 'group', id: group.id, name: group.name, canCreate: tutor },
+      target: {
+        kind: 'group', id: group.id, name: group.name,
+        actorId: user.user_id, ownerId: group.tutor_id, canCreate: ownsGroup,
+      },
       signal: eventContext.signal,
     });
     if (tutor) await loadRoster();
