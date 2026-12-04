@@ -4,82 +4,6 @@
   line-height: 1.5;
 }
 
-.study-calendar { grid-template-columns: minmax(0, 1.35fr) minmax(250px, 1fr); }
-.study-calendar-controls, .study-calendar-legend {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-.study-calendar-controls [data-calendar-month-step] {
-  inline-size: 44px;
-  padding-inline: 0;
-  font-size: 1.2rem;
-}
-.study-calendar-week, .study-calendar-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: clamp(3px, .6vw, 7px);
-}
-.study-calendar-week {
-  padding-block: 12px 6px;
-  color: var(--muted);
-  text-align: center;
-  font-size: .8rem;
-}
-.study-calendar-grid .study-calendar-cell {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 3px;
-  inline-size: 100%;
-  min-inline-size: 0;
-  min-block-size: clamp(40px, 5vw, 62px);
-  padding: 3px 0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--ink);
-  font: inherit;
-  font-size: .87rem;
-  font-weight: 800;
-  cursor: pointer;
-}
-.study-calendar-cell.is-adjacent { color: var(--muted); background: transparent; }
-.study-calendar-cell[aria-current="date"] > span:first-child { text-decoration: underline 2px; text-underline-offset: 3px; }
-.study-calendar-cell:hover { border-color: var(--accent); }
-.study-calendar-cell[aria-pressed="true"] {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-  background: var(--accent-soft);
-  color: var(--ink);
-}
-.study-calendar-markers { display: flex; gap: 4px; min-height: 6px; }
-.study-calendar :is(.study-calendar-markers, .study-calendar-legend) i {
-  display: inline-block;
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: 50%;
-  background: var(--green);
-}
-.study-calendar :is([data-marker="homework"], .study-calendar-legend > span:last-child i) {
-  border-radius: 1px;
-  background: var(--accent);
-}
-.study-calendar-legend { gap: 4px 14px; margin-top: 12px; color: var(--muted); font-size: .8rem; }
-.study-calendar-day .study-events { margin-top: 12px; }
-.study-calendar-nearest { margin-top: 14px; }
-.study-calendar-nearest .ui-button { display: grid; text-align: start; white-space: normal; }
-.study-calendar .study-event-editor {
-  box-sizing: border-box;
-  width: min(460px, calc(100% - 24px));
-  max-height: calc(100dvh - 24px);
-  margin: auto;
-  overflow: auto;
-}
-.study-calendar .study-event-editor::backdrop { background: rgb(0 0 0 / .6); }
-.study-calendar .study-event-editor .study-calendar-controls { margin-top: 7px; }
-.study-calendar .study-event-editor button[type="submit"] { margin: 0; }
 .study-groups { grid-template-columns: minmax(230px, .48fr) minmax(0, 1fr); }
 .study-group-header {
   display: flex;
@@ -105,16 +29,6 @@
 
 .study-page .study-panel-header h2 { margin: 0; }
 .study-panel-header { padding-bottom: 15px; border-bottom: 1px solid var(--line); }
-.study-agenda-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.study-page .study-panel-header .study-muted { margin: 5px 0 0; }
-.study-panel-header .study-muted:empty { display: none; }
-
 .study-page .study-panel :is(input, select) {
   min-width: 0;
   max-width: 100%;
@@ -151,9 +65,6 @@
 }
 .study-page .study-empty { border-style: dashed; }
 .study-page .study-loading { border-inline-start: 3px solid var(--green); }
-.study-page [data-target-feedback] .study-state { margin: 0; }
-.study-page [data-target-feedback]:empty,
-.study-page [data-event-more]:empty { display: none; }
 .study-page .study-error {
   display: grid;
   justify-items: start;
@@ -217,93 +128,6 @@
 }
 .study-page .study-disclosure form { margin-top: 5px; }
 
-.study-day {
-  display: grid;
-  grid-template-columns: minmax(94px, .32fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 14px;
-  padding-block: 15px;
-}
-.study-day + .study-day { border-top: 1px solid var(--line); }
-.study-page .study-day h3 { margin: 0; font-size: .96rem; font-weight: 800; letter-spacing: -.02em; }
-.study-day-heading { display: grid; align-items: center; gap: 4px; }
-.study-day-number {
-  display: block;
-  color: var(--green);
-  font-size: 2rem;
-  font-weight: 800;
-  letter-spacing: -.06em;
-  line-height: 1;
-}
-.study-day-label { text-transform: capitalize; }
-.study-day-label > span {
-  display: block;
-  color: var(--muted);
-  font-size: .76rem;
-  font-weight: 600;
-  text-transform: none;
-}
-.study-page .study-events { gap: 6px; margin: 0; }
-.study-page .study-events > .study-event {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  flex-wrap: nowrap;
-  gap: 10px;
-  padding: 10px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--bg);
-}
-.study-page .study-events .study-event-time {
-  flex: 0 0 auto;
-  min-width: 3.25rem;
-  padding-top: 2px;
-  color: var(--ink);
-  font-family: "DM Mono", monospace;
-  font-size: .9rem;
-  font-weight: 500;
-}
-.study-event-time > span {
-  display: block;
-  color: var(--muted);
-  font-family: Manrope, Arial, sans-serif;
-  font-size: .75rem;
-  font-weight: 600;
-}
-.study-page .study-event > .study-event-text {
-  min-width: 0;
-  gap: 3px;
-  font-size: .95rem;
-  text-align: start;
-}
-.study-event-type {
-  color: var(--green);
-  font-size: .75rem;
-  font-weight: 800;
-}
-.study-homework .study-event-type { color: var(--accent); }
-.study-event-text > a {
-  display: inline-flex;
-  align-items: center;
-  align-self: start;
-  justify-self: start;
-  gap: 5px;
-  min-height: 28px;
-  font-size: .82rem;
-  text-underline-offset: 3px;
-}
-.study-page .study-past { margin-top: 13px; }
-.study-undated { margin-top: 10px; border-top: 1px solid var(--line); }
-
 @media (max-width: 960px) {
-  .study-calendar, .study-groups { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media (max-width: 600px) {
-  .study-day { grid-template-columns: minmax(0, 1fr); gap: 8px; padding-block: 12px; }
-  .study-day-number { font-size: 1.6rem; }
-  .study-day-heading { grid-template-columns: max-content minmax(0, 1fr); gap: 9px; }
-  .study-page .study-events > .study-event { gap: 7px; }
-  .study-page .study-events .study-event-time { min-width: 2.9rem; }
+  .study-groups { grid-template-columns: minmax(0, 1fr); }
 }

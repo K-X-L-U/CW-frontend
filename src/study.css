@@ -49,18 +49,7 @@
   border-radius: 10px;
 }
 .study-list > li > button { flex: 0 0 auto; }
-.study-event > div { display: grid; gap: 4px; }
-.study-event > div:last-child { text-align: right; font-size: .78rem; }
-.study-event small, .study-event time { color: var(--muted); }
-.study-day h3 { font-size: .86rem; font-weight: 700; margin: 14px 0 6px; }
-.study-past summary { margin: 14px 0 8px; cursor: pointer; }
-.study-calendar [data-event-more] { margin-top: 12px; }
 
 @media (max-width: 850px) {
   .study-page { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 600px) {
-  .study-event { flex-wrap: wrap; }
-  .study-event > div:last-child { text-align: left; }
 }

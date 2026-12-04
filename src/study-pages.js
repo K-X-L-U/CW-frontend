@@ -53,7 +53,7 @@ function mountGroups({ root, find, active, call, request, user, esc, signal }) {
     </section>
     <section id="study-group-details" class="study-panel" aria-labelledby="study-group-title" hidden>
       <header class="study-panel-header study-group-header">
-        <h2 id="study-group-title" data-group-title></h2>
+        <h2 id="study-group-title" data-group-title tabindex="-1"></h2>
         <div data-group-event-menu></div>
       </header>
       ${tutor ? `<h3>Участники</h3>
@@ -72,6 +72,7 @@ function mountGroups({ root, find, active, call, request, user, esc, signal }) {
   const candidateRegion = find('[data-candidates]');
   const create = find('[data-create-group]');
   const createNotice = find('[data-create-feedback]');
+  const stackedGroups = window.matchMedia('(max-width: 960px)');
   let groups = [];
   let eventContext;
   let roster;
@@ -221,13 +222,19 @@ function mountGroups({ root, find, active, call, request, user, esc, signal }) {
     if (button.dataset.retry === 'matches') loadMatches();
     const choice = button.dataset.groupChoice;
     const group = choice && groups.find(({ id }) => String(id) === choice);
-    if (group && choice !== selected) {
-      selected = choice;
-      groupList.querySelectorAll('[data-group-choice]').forEach((item) => {
-        item.setAttribute('aria-pressed', String(item === button));
-      });
-      if (notice) feedback(notice, '');
-      showGroup(group);
+    if (group) {
+      if (choice !== selected) {
+        selected = choice;
+        groupList.querySelectorAll('[data-group-choice]').forEach((item) => {
+          item.setAttribute('aria-pressed', String(item === button));
+        });
+        if (notice) feedback(notice, '');
+        showGroup(group);
+      }
+      if (stackedGroups.matches) {
+        groupTitle.focus({ preventScroll: true });
+        details.scrollIntoView({ block: 'start' });
+      }
     }
     const student = Number(button.dataset.removeMember);
     if (tutor && selected && roster?.some((member) => member.user_id === student)) {
