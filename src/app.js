@@ -1,4 +1,7 @@
 import './styles.css';
+import './site.css';
+import { landingMarkup, sections, shellMarkup } from './interface.js';
+import { makeAccessDialog } from './access-dialog.js';
 import { mountStudyPage } from './study-pages.js';
 
 const API = (import.meta.env.VITE_API_URL || 'https://app.tutor-match-api.tech').replace(/\/$/, '');
@@ -67,52 +70,19 @@ function setNotice(message, type = 'info') {
 
 function render() {
   applyTheme();
-  if (!state.token) { stopPageWork(); stopChatPolling(); renderLanding(); return; }
-  document.querySelector('#app').innerHTML = `
-    <div class="shell">
-      <aside class="sidebar">
-        <div class="brand"><span class="brand-mark">✦</span><span>Tutor Match</span></div>
-        <nav aria-label="Основная навигация">
-          ${[
-            ['profile','Аккаунт','◉'], ['feed','Лента','◌'], ['messages','Сообщения','▱','Чаты'],
-            ['notifications','Уведомления','◷','Оповещ.'], ['groups','Группы','♧'], ['calendar','Календарь','▦'],
-          ].map(([id,label,icon,short]) => `<button type="button" class="nav-item" data-page="${id}" aria-label="${label}" title="${label}"><span aria-hidden="true">${icon}</span><span class="nav-label">${label}</span><span class="nav-short" aria-hidden="true">${short || label}</span></button>`).join('')}
-        </nav>
-        <div class="sidebar-foot"><span class="avatar" id="user-avatar">?</span><div><b id="user-email">Гость</b><small id="user-role">Войдите для работы</small></div><button class="icon-btn" id="logout" title="Выйти">↪</button></div>
-      </aside>
-      <main class="main"><header class="topbar"><div><h1 id="page-title">Обзор</h1></div><div class="top-actions"></div></header><div id="notice" class="notice"></div><section id="content"></section></main>
-    </div>
-    <div class="modal-backdrop hidden" id="modal"><div class="modal" id="modal-content"></div></div>`;
+  if (!state.token) {
+    stopPageWork();
+    stopChatPolling();
+    $('#app').innerHTML = landingMarkup();
+    $('#public-login').onclick = (event) => showAuth('login', event.currentTarget);
+    $('#public-register').onclick = (event) => showAuth('register', event.currentTarget);
+    $('#theme-toggle').onclick = toggleTheme;
+    return;
+  }
+  $('#app').innerHTML = shellMarkup();
   bindShell();
   updateIdentity();
   renderPage();
-  checkHealth();
-}
-
-function renderLanding() {
-  document.querySelector('#app').innerHTML = `<main class="public-home"><header class="public-nav"><div class="brand"><span class="brand-mark">✦</span><span>Tutor Match</span></div><div class="public-nav-actions"><button class="theme-toggle" id="theme-toggle" aria-label="Переключить тему">◐</button><button class="ghost-btn" id="public-login">Войти</button></div></header><div class="cursor-copy" aria-hidden="true">MATCH / LEARN / CONNECT / GROW / SHARE / FOCUS / DISCOVER / PRACTICE / SUPPORT / PROGRESS<br/>FIND YOUR RHYTHM / BUILD YOUR PACE / KEEP MOVING / STAY CURIOUS / MAKE IT CLICK<br/>SWIPE RIGHT FOR CURIOSITY / SMALL STEPS / BIG PROGRESS / TRUST / MOMENTUM / TOGETHER<br/>CREATE / EXPLORE / LEVEL UP / ASK WHY / TRY AGAIN / OPEN MINDS / KIND QUESTIONS<br/>LEARN WITH PEOPLE / NOT ALONE / NEW ROUTES / SHARED GOALS / GOOD ENERGY / YOUR NEXT STEP<br/>FROM INTEREST TO HABIT / FROM HABIT TO GROWTH / A LITTLE BRAVER / A LITTLE CLOSER<br/>FIND YOUR PEOPLE / SHARE KNOWLEDGE / SUPPORT EACH OTHER / CURIOUS TODAY / CONFIDENT TOMORROW<br/>MATCH / LEARN / CONNECT / GROW / SHARE / FOCUS / DISCOVER / PRACTICE / SUPPORT / PROGRESS<br/>KEEP GOING / TOGETHER / CREATE / EXPLORE / LEVEL UP / TRUST / RHYTHM / MOMENTUM / FOCUS</div><section class="public-hero"><div><span class="eyebrow accent">TUTOR MATCH</span><h1>Найдите человека,<br/><em>с которым легче учиться.</em></h1><p>Подбирайте учеников и преподавателей по предметам, уровню и ритму занятий. Общайтесь только после взаимной симпатии.</p><div class="landing-actions"><button class="primary-btn" id="public-register">Создать аккаунт <span>→</span></button><button class="ghost-btn" id="public-login-hero">У меня уже есть аккаунт</button></div></div><div class="public-visual"><div class="public-card pc-one">♡ <b>Взаимный мэтч</b><small>можно начинать общение</small></div><div class="public-card pc-two">◌ <b>Подбор по профилю</b><small>предметы и уровень</small></div><div class="public-core">✦</div></div></section><section class="public-faq" id="faq"><div><span class="eyebrow">FAQ</span><h2>Как это работает?</h2></div><div class="faq-list"><details><summary>Что нужно сделать сначала?</summary><p>Создайте аккаунт и выберите роль: ученик или преподаватель.</p></details><details><summary>Как найти подходящего человека?</summary><p>Заполните профиль, после чего лента подберёт анкеты по вашим параметрам.</p></details><details><summary>Когда можно написать?</summary><p>После взаимного лайка появится мэтч и откроется чат.</p></details></div></section><footer class="public-footer"><div><b>Tutor Match</b><span>Учебный сервис, где проще найти своего партнёра.</span></div><nav><a href="#faq">FAQ</a><a href="#how">Как это работает</a><a href="#privacy">Приватность</a></nav><small>© 2026 Tutor Match</small></footer><div class="modal-backdrop hidden" id="modal"><div class="modal" id="modal-content"></div></div></main>`;
-  $('#public-login')?.addEventListener('click', () => showAuth('login'));
-  $('#public-login-hero')?.addEventListener('click', () => showAuth('login'));
-  $('#public-register')?.addEventListener('click', () => showAuth('register'));
-  $('#theme-toggle')?.addEventListener('click', toggleTheme);
-  const updateLandingScroll = () => { const progress = Math.min(window.scrollY / 360, 1); document.documentElement.style.setProperty('--landing-scroll', progress.toFixed(3)); };
-  window.addEventListener('scroll', updateLandingScroll, { passive: true });
-  window.addEventListener('pointermove', (event) => { document.documentElement.style.setProperty('--cursor-x', `${event.clientX}px`); document.documentElement.style.setProperty('--cursor-y', `${event.clientY}px`); const homeRect = document.querySelector('.public-home')?.getBoundingClientRect(); document.documentElement.style.setProperty('--copy-x', `${event.clientX}px`); document.documentElement.style.setProperty('--copy-y', `${event.clientY + window.scrollY}px`); document.documentElement.style.setProperty('--copy-local-x', `${event.clientX - (homeRect?.left || 0)}px`); document.documentElement.style.setProperty('--copy-local-y', `${event.clientY - (homeRect?.top || 0)}px`); }, { passive: true });
-  updateLandingScroll();
-  document.querySelectorAll('.faq-list details').forEach((item, index) => {
-    const answer = item.querySelector('p');
-    if (!answer) return;
-    const fullText = answer.textContent;
-    answer.dataset.full = fullText;
-    item.addEventListener('toggle', () => {
-      if (!item.open) { item.classList.remove('is-opening'); return; }
-      item.classList.add('is-opening');
-      if (item.dataset.typed) return;
-      item.dataset.typed = 'true'; answer.textContent = '';
-      [...fullText].forEach((char, charIndex) => setTimeout(() => { answer.textContent += char; }, charIndex * 18));
-    });
-    item.open = false;
-  });
 }
 
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -123,6 +93,7 @@ function applyTheme() {
     ? preference
     : (systemTheme.matches ? 'dark' : 'light');
   document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name=theme-color]').content = theme === 'dark' ? '#18251f' : '#fbf7ee';
 }
 
 function toggleTheme() {
@@ -136,10 +107,12 @@ systemTheme.addEventListener('change', applyTheme);
 function signOut() {
   clearSession();
   render();
+  window.scrollTo(0, 0);
 }
 
 function bindShell() {
   $('#logout')?.addEventListener('click', signOut);
+  $('#theme-toggle')?.addEventListener('click', toggleTheme);
 }
 
 function updateIdentity() {
@@ -149,17 +122,10 @@ function updateIdentity() {
   if (avatar) avatar.textContent = (state.user?.email || '?')[0].toUpperCase();
 }
 
-async function checkHealth() {
-  const dot = $('#status-dot'); const label = $('#status-label'); if (!dot || !label) return;
-  try { const health = await request('/health'); dot.className = 'status-dot online'; label.textContent = `API онлайн · ${health.database}`; }
-  catch { dot.className = 'status-dot offline'; label.textContent = 'API недоступно'; }
-}
-
 function renderPage() {
   stopPageWork();
   if (state.current !== 'messages') stopChatPolling();
-  const titles = { profile: 'Аккаунт', feed: 'Лента анкет', messages: 'Сообщения', notifications: 'Уведомления', groups: 'Группы', calendar: 'Календарь' };
-  $('#page-title').textContent = titles[state.current];
+  $('#page-title').textContent = sections.find(({ id }) => id === state.current).title;
   document.querySelectorAll('.sidebar [data-page]').forEach((button) => {
     const current = button.dataset.page === state.current;
     button.classList.toggle('active', current);
@@ -202,10 +168,14 @@ function notificationsPage() { return `<div class="page-intro"><span class="eyeb
 
 
 function bindPage() {
-  document.querySelectorAll('[data-page]').forEach((button) => button.onclick = () => { state.current = button.dataset.page; renderPage(); });
+  document.querySelectorAll('[data-page]').forEach((button) => button.onclick = () => {
+    if (state.current === button.dataset.page) return;
+    state.current = button.dataset.page;
+    renderPage();
+    window.scrollTo(0, 0);
+    $('#page-title').focus({ preventScroll: true });
+  });
   $('[data-action="start"]')?.addEventListener('click', () => { state.current = 'feed'; renderPage(); });
-  $('#landing-register')?.addEventListener('click', () => showAuth('register'));
-  $('#landing-login')?.addEventListener('click', () => showAuth('login'));
   $('[data-action="load-profile"]')?.addEventListener('click', loadProfile);
   $('[data-action="logout-profile"]')?.addEventListener('click', signOut);
   $('[data-action="delete-account"]')?.addEventListener('click', showDeleteConfirm);
@@ -287,7 +257,6 @@ async function loadNotifications() { if (!ensureAuth()) return; const version = 
 
 function openProfileBuilder() { const modal = $('#modal'); const content = $('#modal-content'); if (!modal || !content) return; modal.classList.remove('hidden'); content.className = 'modal profile-builder-modal'; content.innerHTML = `<button class="modal-close" id="modal-close" aria-label="Закрыть">×</button>${profileConstructorMarkup()}`; $('#modal-close').onclick = closeModal; bindPage(); loadProfile(); }
 
-function showAuth(mode) { $('#modal').classList.remove('hidden'); $('#modal-content').className = 'modal'; $('#modal-content').innerHTML = `<button class="modal-close" id="modal-close">×</button><span class="eyebrow">AUTH / ${mode.toUpperCase()}</span><h2>${mode === 'login' ? 'С возвращением' : 'Создать аккаунт'}</h2><p class="muted">API: ${API}</p><form id="auth-form"><label>Email<input name="email" type="email" placeholder="you@example.com" required></label><label>Пароль<input name="password" type="password" minlength="6" placeholder="минимум 6 символов" required></label>${mode === 'register' ? '<label>Роль<select name="role"><option value="student">Ученик</option><option value="tutor">Преподаватель</option></select></label>' : ''}<button class="primary-btn full-btn">${mode === 'login' ? 'Войти →' : 'Зарегистрироваться →'}</button></form><button class="switch-auth" id="switch-auth">${mode === 'login' ? 'Нет аккаунта? Зарегистрироваться' : 'Уже есть аккаунт? Войти'}</button>`; $('#modal-close').onclick = closeModal; $('#modal').onclick = (event) => { if (event.target.id === 'modal') closeModal(); }; $('#switch-auth').onclick = () => showAuth(mode === 'login' ? 'register' : 'login'); $('#auth-form').onsubmit = (event) => submitAuth(event, mode); }
 function showAccountAction(type) { const reset = type === 'reset'; $('#modal').classList.remove('hidden'); $('#modal-content').innerHTML = `<button class="modal-close" id="modal-close">×</button><span class="eyebrow">ACCOUNT / ${reset ? 'RESET PASSWORD' : 'CHANGE PASSWORD'}</span><h2>${reset ? 'Восстановление пароля' : 'Смена пароля'}</h2><p class="muted">${reset ? 'Введите email, чтобы получить токен восстановления.' : 'Введите текущий и новый пароль.'}</p><form id="account-action-form">${reset ? '<label>Email<input name="email" type="email" value="'+esc(state.user?.email || '')+'" required></label><div id="reset-step-two" class="hidden"><label>Токен<input name="token" placeholder="Токен из ответа API"></label><label>Новый пароль<input name="new_password" type="password" minlength="6"></label></div><button type="button" class="ghost-btn full-btn" id="request-reset">Получить токен</button><button type="submit" class="primary-btn full-btn hidden" id="apply-reset">Установить новый пароль</button>' : '<label>Текущий пароль<input name="current_password" type="password" required></label><label>Новый пароль<input name="new_password" type="password" minlength="6" required></label><button class="primary-btn full-btn">Изменить пароль</button>'}</form>`; $('#modal-close').onclick=closeModal; if(reset) $('#request-reset').onclick=requestResetFromModal; $('#account-action-form').onsubmit=(event)=>submitAccountAction(event,type); }
 async function requestResetFromModal() { const form=$('#account-action-form'); const email=form.elements.email.value; try { const data=await request('/api/auth/forgot-password',{method:'POST',body:JSON.stringify({email})}); const step=form.querySelector('#reset-step-two'); step.classList.remove('hidden'); form.elements.token.value=data.reset_token || ''; form.elements.token.required=true; form.elements.new_password.required=true; $('#request-reset').classList.add('hidden'); $('#apply-reset').classList.remove('hidden'); setNotice(data.reset_token ? 'Токен получен, введите новый пароль' : 'Инструкция отправлена на email','success'); } catch(error){setNotice(error.message,'error');} }
 async function submitAccountAction(event,type) { event.preventDefault(); const data=Object.fromEntries(new FormData(event.target)); try { if(type==='change') { await request('/api/me/password',{method:'POST',body:JSON.stringify(data)}); setNotice('Пароль изменён','success'); closeModal(); } else { await request('/api/auth/reset-password',{method:'POST',body:JSON.stringify({token:data.token,new_password:data.new_password})}); setNotice('Пароль восстановлен','success'); closeModal(); } } catch(error){setNotice(error.message,'error');} }
@@ -296,7 +265,19 @@ function showDeleteConfirm() { $('#modal').classList.remove('hidden'); $('#modal
 function clearLocalProfile() { ['tm_profile_configured','tm_profile_name','tm_profile_photo','tm_profile_education','tm_profile_hours','tm_profile_subjects','tm_profile_owner'].forEach((key) => localStorage.removeItem(key)); state.profileConfigured = false; state.profileName = ''; state.profilePhoto = ''; state.profileEducation = 'ege'; state.profileHours = 6; state.profileSubjects = ['math']; }
 
 async function deleteAccount() { try { await request('/api/me',{method:'DELETE'}); clearSession(); clearLocalProfile(); closeModal(); render(); } catch(error){setNotice(error.message,'error');} }
-async function submitAuth(event, mode) { event.preventDefault(); const data = Object.fromEntries(new FormData(event.target)); try { const result = await request(`/api/auth/${mode}`, { method: 'POST', body: JSON.stringify(data) }); const savedOwner = localStorage.getItem('tm_profile_owner'); if (savedOwner && savedOwner !== String(result.user_id)) clearLocalProfile(); state.token = result.token; state.user = result; state.current = 'feed'; localStorage.setItem('tm_token', result.token); closeModal(); updateIdentity(); setNotice(mode === 'login' ? 'Вход выполнен' : 'Аккаунт создан и вход выполнен', 'success'); render(); } catch (error) { setNotice(error.message, 'error'); } }
+function finishSignIn(result) {
+  const savedOwner = localStorage.getItem('tm_profile_owner');
+  if (savedOwner && savedOwner !== String(result.user_id)) clearLocalProfile();
+  state.token = result.token;
+  state.user = result;
+  state.current = 'feed';
+  localStorage.setItem('tm_token', result.token);
+  render();
+  window.scrollTo(0, 0);
+  $('#page-title').focus({ preventScroll: true });
+}
+
+const showAuth = makeAccessDialog({ request, onAuthenticated: finishSignIn });
 
 render();
 restoreSession();
