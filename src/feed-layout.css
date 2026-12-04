@@ -39,45 +39,15 @@
 }
 
 @media (min-width: 761px) {
-  .feed-page .feed-person {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .feed-page .feed-person::before {
-    content: none;
-  }
-
-  .feed-person > .people-portrait {
-    position: relative;
-    min-height: 260px;
-    max-height: none;
-  }
-
   .feed-person > .people-portrait img {
-    object-fit: contain;
-    object-position: center;
-  }
-
-  .feed-person > .people-portrait:has(img) span {
-    display: none;
-  }
-
-  .feed-person > .people-portrait::after {
-    content: '';
-    position: absolute;
-    inset: auto 0 0;
-    height: 24%;
-    background: linear-gradient(transparent, var(--leaf));
+    object-position: center 12%;
   }
 
   .feed-person > .people-card-body {
-    align-content: end;
-    margin: 0;
-    background: linear-gradient(transparent, var(--leaf));
+    grid-template-columns: minmax(0, 60ch);
   }
 
   .feed-person > .people-card-body::before {
-    content: none;
+    height: clamp(70px, 12dvh, 130px);
   }
 }
