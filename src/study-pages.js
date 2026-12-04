@@ -315,8 +315,8 @@ function mountCalendar({ root, find, active, call, user, esc }) {
             <option value="">Группа или личный мэтч</option>
           </select>
           <div id="event-target-feedback" data-target-feedback>${loading}</div>
-          <label for="event-date" data-date-label>Дата и время урока (местное время)</label>
-          <input id="event-date" name="date" type="datetime-local" required>
+          <label for="event-time" data-time-label>Время урока (местное время)</label>
+          <input id="event-time" name="time" type="time" required>
           <label for="event-resource">Ссылка на материалы (необязательно)</label>
           <input id="event-resource" name="resource" type="url" maxlength="2048">
           <div class="study-calendar-controls">
@@ -343,6 +343,7 @@ function mountCalendar({ root, find, active, call, user, esc }) {
   const next = find('[data-calendar-next]');
   const create = find('[data-focus-event]');
   let selectedDate = new Date();
+  let editorDateKey;
   let groups = [];
   let matches = [];
   let targets = [];
@@ -523,9 +524,9 @@ function mountCalendar({ root, find, active, call, user, esc }) {
     }
   }
 
-  function updateDateLabel() {
-    find('[data-date-label]').textContent = form.elements.event_type.value === 'homework'
-      ? 'Срок сдачи (местное время)' : 'Дата и время урока (местное время)';
+  function updateTimeLabel() {
+    find('[data-time-label]').textContent = form.elements.event_type.value === 'homework'
+      ? 'Время сдачи (местное время)' : 'Время урока (местное время)';
   }
 
   function chooseDate(date, focusDay = false) {
@@ -557,11 +558,13 @@ function mountCalendar({ root, find, active, call, user, esc }) {
   });
 
   create.addEventListener('click', () => {
-    if (busy) return;
+    if (busy || editor.open) return;
+    editorDateKey = calendarDateKey(selectedDate);
+    find('#study-editor-title').textContent = `Новое событие · ${fullDateLabel.format(selectedDate)}`;
     form.reset();
-    updateDateLabel();
+    updateTimeLabel();
     feedback(notice, '');
-    form.elements.date.value = `${calendarDateKey(selectedDate)}T09:00`;
+    form.elements.time.value = '09:00';
     editor.showModal();
     form.elements.title.focus();
   });
@@ -570,12 +573,13 @@ function mountCalendar({ root, find, active, call, user, esc }) {
     if (busy) event.preventDefault();
   });
   find('[data-close-editor]').addEventListener('click', () => editor.close());
-  form.elements.event_type.addEventListener('change', updateDateLabel);
+  form.elements.event_type.addEventListener('change', updateTimeLabel);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !editor.open) return;
     try {
-      const payload = eventPayload(Object.fromEntries(new FormData(form)), targets);
+      const { time, ...fields } = Object.fromEntries(new FormData(form));
+      const payload = eventPayload({ ...fields, date: `${editorDateKey}T${time}` }, targets);
       busy = true;
       fieldset.disabled = true;
       feedback(notice, 'Сохраняем…');

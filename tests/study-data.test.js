@@ -32,8 +32,12 @@ test('локальное время переводится в UTC с учёто�
   try {
     process.env.TZ = 'Asia/Krasnoyarsk';
     assert.equal(localDateToIso(fields.date), '2026-11-30T11:30:00.000Z');
+    assert.equal(localDateToIso('2027-01-01T00:00'), '2026-12-31T17:00:00.000Z');
     assert.equal(localDateToIso('2026-02-30T18:30'), null);
     process.env.TZ = 'America/New_York';
+    assert.equal(localDateToIso('2026-12-31T23:59'), '2027-01-01T04:59:00.000Z');
+    assert.equal(localDateToIso('2027-01-01T24:00'), null);
+    assert.equal(localDateToIso('2027-01-01T'), null);
     assert.equal(localDateToIso('2026-03-08T02:30'), null);
     assert.equal(localDateToIso('2026-03-08T03:30'), '2026-03-08T07:30:00.000Z');
   } finally {

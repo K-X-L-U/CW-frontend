@@ -119,7 +119,7 @@
   background: var(--bg);
   color: var(--ink);
 }
-.study-page input[type="datetime-local"] { inline-size: 100%; }
+.study-page input[type="time"] { inline-size: 100%; }
 .study-page .study-panel .ui-button { max-width: 100%; min-height: 44px; font-size: .86rem; }
 .study-page .study-panel .ui-button-primary:hover:disabled { background: var(--accent); }
 .study-page .study-panel label { margin: 0; }
