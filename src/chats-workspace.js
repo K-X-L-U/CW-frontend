@@ -1,5 +1,5 @@
 import { mountConversations } from './conversations.js';
-import { mountStudyPage } from './study-pages.js';
+import { mountGroupsPage } from './study-pages.js';
 import './chats-workspace.css';
 
 const TABS = [
@@ -45,7 +45,7 @@ export function mountChatsWorkspace(root, options) {
         ? mountConversations(panels[index], 'messages', {
           ...options, openMatchId: matchId, onMatchChange: (id) => { matchId = id; },
         })
-        : mountStudyPage(panels[index], 'groups', options);
+        : mountGroupsPage(panels[index], options);
     }
     if (focusTab) tabs[index].focus({ preventScroll: true });
   }

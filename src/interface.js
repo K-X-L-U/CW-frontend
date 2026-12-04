@@ -4,7 +4,6 @@ const icons = {
   feed: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16m-10 0v10"/>',
   messages: '<path d="M20.5 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.3-3A7.5 7.5 0 1 1 20.5 11.5Z"/><path d="M9 11.5h7"/>',
   notifications: '<path d="M18 8.5a6 6 0 1 0-12 0c0 6-2 6-2 8h16c0-2-2-2-2-8ZM10 20h4"/>',
-  calendar: '<rect x="4" y="6" width="16" height="15" rx="2"/><path d="M8 3v6m8-6v6M4 11h16m-11 5h2m2 0h2"/>',
   theme: '<path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/>',
   logout: '<path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m5-12 4 4-4 4m-6-4h10"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
@@ -22,7 +21,6 @@ export function brand() {
 export const sections = [
   { id: 'feed', title: 'Лента анкет', label: 'Лента', icon: 'feed' },
   { id: 'messages', title: 'Чаты', label: 'Чаты', icon: 'messages' },
-  { id: 'calendar', title: 'Календарь', label: 'Календарь', icon: 'calendar' },
   { id: 'notifications', title: 'Уведомления', label: 'Уведомл.', icon: 'notifications' },
   { id: 'profile', title: 'Аккаунт', label: 'Аккаунт', icon: 'account' },
 ];
@@ -86,7 +84,7 @@ export function landingMarkup() {
           <ol class="welcome-steps">
             <li><h3>Расскажите о себе</h3><p>Укажите предметы, уровень подготовки и время, которое готовы уделять занятиям.</p></li>
             <li><h3>Найдите подходящего человека</h3><p>Посмотрите анкеты и отметьте тех, с кем хотели бы заниматься.</p></li>
-            <li><h3>Договоритесь о занятии</h3><p>При взаимном лайке откроется чат. Выберите время и добавьте встречу в календарь.</p></li>
+            <li><h3>Договоритесь о занятии</h3><p>При взаимном лайке откроется чат. Откройте меню чата, чтобы добавить встречу.</p></li>
           </ol>
         </div>
       </section>
@@ -95,7 +93,7 @@ export function landingMarkup() {
         <div>
           <details><summary>Можно искать ученика, а не преподавателя?</summary><p>Да. При регистрации выберите роль преподавателя, чтобы в ленте отображались анкеты учеников.</p></details>
           <details><summary>Когда можно написать человеку?</summary><p>Личный чат открывается после взаимного лайка.</p></details>
-          <details><summary>Где посмотреть расписание занятий?</summary><p>В календаре видны ваши личные встречи, занятия и домашние задания в учебных группах.</p></details>
+          <details><summary>Где посмотреть расписание занятий?</summary><p>В личном чате выберите «⋯» → «События чата». В выбранной группе выберите «⋯» → «Расписание».</p></details>
         </div>
       </section>
     </main>

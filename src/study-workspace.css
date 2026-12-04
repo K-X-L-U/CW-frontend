@@ -81,7 +81,14 @@
 .study-calendar .study-event-editor .study-calendar-controls { margin-top: 7px; }
 .study-calendar .study-event-editor button[type="submit"] { margin: 0; }
 .study-groups { grid-template-columns: minmax(230px, .48fr) minmax(0, 1fr); }
-.study-groups-student { grid-template-columns: minmax(0, 660px); }
+.study-group-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.study-group-header h2 { min-width: 0; }
+.study-group-header [data-group-event-menu] { flex: 0 0 auto; }
 
 .study-page .study-panel {
   padding: clamp(15px, 2.4vw, 28px);
@@ -163,7 +170,6 @@
 
 .study-page .study-group-list { gap: 5px; margin: 0; }
 .study-page .study-group-list > li { display: block; padding: 0; border: 0; }
-.study-page .study-group-list > li > strong,
 .study-page .study-group-choice {
   display: block;
   width: 100%;
@@ -292,7 +298,6 @@
 
 @media (max-width: 960px) {
   .study-calendar, .study-groups { grid-template-columns: minmax(0, 1fr); }
-  .study-groups-student { grid-template-columns: minmax(0, 660px); }
 }
 
 @media (max-width: 600px) {

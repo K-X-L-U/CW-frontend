@@ -6,7 +6,6 @@ import { mountConversations } from './conversations.js';
 import { mountChatsWorkspace } from './chats-workspace.js';
 import { landingMarkup, sections, shellMarkup } from './interface.js';
 import { makeAccessDialog } from './access-dialog.js';
-import { mountStudyPage } from './study-pages.js';
 
 const API = (import.meta.env.VITE_API_URL || 'https://app.tutor-match-api.tech').replace(/\/$/, '');
 const state = {
@@ -172,9 +171,6 @@ function renderPage() {
       : '<p role="status">Проверяем сессию…</p>';
     $('#session-retry')?.addEventListener('click', () => { state.sessionError = ''; renderPage(); restoreSession(); });
     $('#session-logout')?.addEventListener('click', signOut);
-  } else if (state.current === 'calendar') {
-    content.innerHTML = '<div id="study-root"></div>';
-    unmountPage = mountStudyPage($('#study-root'), state.current, { request, user: state.user, esc });
   } else if (state.current === 'profile' || state.current === 'feed') {
     content.innerHTML = '<div id="people-root"></div>';
     unmountPage = mountPeoplePage($('#people-root'), state.current, {
