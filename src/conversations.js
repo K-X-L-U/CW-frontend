@@ -1,4 +1,5 @@
 import './conversations.css';
+import { mountEventMenu } from './event-menu.js';
 
 const PAGE_SIZE = 50;
 const MAX_OFFSET = 10_000;
@@ -125,6 +126,7 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
     function closeChat() {
       const previous = active;
       clearTimeout(timer);
+      previous.controller.abort();
       active = undefined;
       onMatchChange?.(null);
       section.classList.remove('has-chat');
@@ -137,9 +139,11 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
     function openChat(match, moveFocus = true) {
       if (active?.id === match.id) return;
       clearTimeout(timer);
+      active?.controller.abort();
       const chat = {
         id: match.id,
         name: match.display_name || 'Собеседник',
+        controller: new AbortController(),
         draftKey: JSON.stringify([accountId, match.id]),
         messages: new Map(),
         loaded: false,
@@ -154,7 +158,8 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
       panel.innerHTML = `<header class="tm-chat-header">
         <button class="tm-text-button tm-chat-back" type="button" data-close-chat aria-label="К списку переписок">← <span>Назад</span></button>
         ${avatar(match)}
-        <div><h3 tabindex="-1">${esc(chat.name)}</h3><span>${esc(roles[match.role] || 'Собеседник')}</span></div>
+        <div class="tm-chat-person"><h3 tabindex="-1">${esc(chat.name)}</h3><span>${esc(roles[match.role] || 'Собеседник')}</span></div>
+        <div data-chat-event-menu></div>
       </header>
       <div class="tm-chat-history" tabindex="0" role="region" aria-label="История сообщений">
         <div class="tm-chat-tools">
@@ -171,6 +176,14 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
         <div data-send-status role="status"></div>
       </form>`;
 
+      const { signal } = chat.controller;
+      mountEventMenu(panel.querySelector('[data-chat-event-menu]'), {
+        request,
+        esc,
+        target: { kind: 'match', id: chat.id, name: chat.name, canCreate: true },
+        signal,
+      });
+
       chat.history = panel.querySelector('.tm-chat-history');
       chat.list = panel.querySelector('.tm-chat-messages');
       chat.status = panel.querySelector('[data-chat-status]');
@@ -186,11 +199,11 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
         else drafts.delete(chat.draftKey);
         chat.sendStatus.textContent = '';
         syncComposer(chat);
-      });
+      }, { signal });
       chat.form.addEventListener('submit', (event) => {
         event.preventDefault();
         void send(chat);
-      });
+      }, { signal });
       const pending = pendingSends.get(chat.draftKey);
       if (pending) {
         pending.then(() => {
@@ -210,7 +223,7 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
       void refreshChat(chat);
     }
 
-    const pageOf = (chat, offset = 0) => read(`/api/chats/${chat.id}/messages?limit=${PAGE_SIZE}&offset=${offset}`);
+    const pageOf = (chat, offset = 0) => request(`/api/chats/${chat.id}/messages?limit=${PAGE_SIZE}&offset=${offset}`, { signal: chat.controller.signal });
 
     function syncComposer(chat) {
       const sending = pendingSends.has(chat.draftKey);
@@ -290,7 +303,7 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
         chat.status.textContent = chat.messages.size ? '' : 'Здесь пока нет сообщений. Напишите первым.';
         const latestOther = [...incoming].sort(order).findLast((message) => message.sender_id !== accountId);
         if (latestOther && chat.markedThrough !== latestOther.id && document.visibilityState !== 'hidden') {
-          await read(`/api/chats/${chat.id}/read`, { method: 'PATCH' });
+          await request(`/api/chats/${chat.id}/read`, { method: 'PATCH', signal: chat.controller.signal });
           if (chatIsActive(chat)) chat.markedThrough = latestOther.id;
         }
       } catch {
@@ -381,7 +394,10 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
       if (event.target instanceof HTMLImageElement) event.target.remove();
     }, { capture: true, signal: controller.signal });
     void refreshMatches();
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      active?.controller.abort();
+    };
   }
 
   function mountNotifications() {

@@ -110,6 +110,8 @@
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
+.tm-chat-person { min-width: 0; }
+.tm-chat-person > span { overflow-wrap: anywhere; }
 .tm-chat-header h3 { margin: 0 0 2px; font-size: 1rem; overflow-wrap: anywhere; }
 .tm-chat-header h3 + span { color: var(--muted); font-size: .76rem; }
 .tm-text-button {
@@ -247,6 +249,8 @@
   .tm-conversations.has-chat .tm-chat-main { display: flex; }
 }
 @media (max-width: 420px) {
+  .tm-chat-back { min-width: 40px; }
+  .tm-chat-back span { display: none; }
   .tm-chat-bubble { max-width: 92%; }
   .tm-chat-fields { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .tm-chat-fields button { justify-self: end; }
