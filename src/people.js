@@ -159,7 +159,7 @@ function mountFeed({ root, active, call, signal, esc, api, onNavigate, onMatch, 
       if (!active()) return;
       queue.shift();
       if (result.matched && result.match_id != null) {
-        onMatch(result.match_id, profile.user_id);
+        onMatch(result.match_id);
         return;
       }
       busy = false;

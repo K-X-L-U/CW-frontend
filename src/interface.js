@@ -53,10 +53,9 @@ export function shellMarkup() {
         </div>
         <button class="ui-icon-button" id="theme-toggle" type="button" aria-label="Переключить тему" title="Переключить тему">${icon('theme')}</button>
       </header>
-      <div id="notice" class="notice" role="status"></div><section id="content"></section>
+      <section id="content"></section>
     </main>
-  </div>
-  <div class="modal-backdrop hidden" id="modal"><div class="modal" id="modal-content"></div></div>`;
+  </div>`;
 }
 
 export function landingMarkup() {
