@@ -1,4 +1,4 @@
-# Tutor Match frontend
+# Samir Match frontend
 
 Локальный клиент для тестирования API из `../backend`. По умолчанию запросы идут на опубликованный API `https://app.tutor-match-api.tech`.
 
