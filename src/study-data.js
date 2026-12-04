@@ -51,3 +51,33 @@ export function eventPayload(fields, targets) {
     ...(url ? { resource_link: url } : {}),
   };
 }
+
+export function calendarDateKey(date) {
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${String(date.getFullYear()).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function calendarMonthDays(month) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const leadingDays = (first.getDay() + 6) % 7;
+  const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const cells = Math.ceil((leadingDays + length) / 7) * 7;
+  return Array.from({ length: cells }, (_, index) =>
+    new Date(first.getFullYear(), first.getMonth(), index - leadingDays + 1));
+}
+
+function parseEventDate(raw) {
+  const date = raw ? new Date(raw) : null;
+  return date && Number.isFinite(date.getTime()) ? date : null;
+}
+
+export function calendarEventDate(event) {
+  const raw = event.event_type === 'homework'
+    ? event.due_date ?? event.scheduled_at
+    : event.scheduled_at ?? event.due_date;
+  return parseEventDate(raw);
+}
+
+export function calendarEventOrder(event) {
+  return parseEventDate(event.scheduled_at ?? event.due_date)?.getTime() ?? Infinity;
+}

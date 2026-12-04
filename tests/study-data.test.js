@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { eventPayload, eventTargets, httpUrl, localDateToIso, matchName } from '../src/study-data.js';
+import {
+  calendarDateKey, calendarEventDate, calendarEventOrder, calendarMonthDays,
+  eventPayload, eventTargets, httpUrl, localDateToIso, matchName,
+} from '../src/study-data.js';
 
 const groups = [{ id: 1, tutor_id: 12, name: 'Подготовка' }, { id: 2, tutor_id: 13, name: 'Другая группа' }];
 const matches = [{ id: 1, user_id: 31, role: 'student', display_name: ' Анна ' }];
@@ -45,5 +48,40 @@ test('ссылки разрешают только абсолютные HTTP(S) 
   for (const invalid of ['javascript:alert(1)', 'data:text/html,test', '//example.org', 'https:example.org', 'https://user:pass@example.org']) {
     assert.equal(httpUrl(invalid), null);
     assert.throws(() => eventPayload({ ...fields, resource: invalid }, eventTargets({ role: 'tutor', user_id: 12 }, groups, matches)));
+  }
+});
+
+test('календарные недели начинаются в понедельник и пересекают границу года', () => {
+  const days = calendarMonthDays(new Date(2027, 0, 31));
+  assert.equal(days.length, 35);
+  assert.equal(days[0].getDay(), 1);
+  assert.equal(calendarDateKey(days[0]), '2026-12-28');
+  assert.equal(calendarDateKey(days.at(-1)), '2027-01-31');
+  assert.equal(calendarDateKey(calendarMonthDays(new Date(2026, 11, 1)).at(-1)), '2027-01-03');
+});
+
+test('сетка включает 29 февраля только в високосный год', () => {
+  const leap = calendarMonthDays(new Date(2028, 1, 13)).map(calendarDateKey);
+  const regular = calendarMonthDays(new Date(2027, 1, 13)).map(calendarDateKey);
+  assert.ok(leap.includes('2028-02-29'));
+  assert.ok(leap.includes('2028-03-01'));
+  assert.equal(regular.length, 28);
+  assert.equal(regular.at(-1), '2027-02-28');
+});
+
+test('срок домашнего задания определяет местный день, а scheduled_at — порядок страницы API', () => {
+  const previous = process.env.TZ;
+  try {
+    process.env.TZ = 'Asia/Krasnoyarsk';
+    const event = { event_type: 'homework', scheduled_at: '2026-12-30T12:00:00Z', due_date: '2026-12-31T17:30:00Z' };
+    assert.equal(calendarDateKey(calendarEventDate(event)), '2027-01-01');
+    assert.equal(calendarDateKey(calendarEventDate({ ...event, event_type: 'lesson' })), '2026-12-30');
+    assert.equal(calendarDateKey(calendarEventDate({ ...event, due_date: null })), '2026-12-30');
+    assert.equal(calendarEventOrder(event), Date.parse(event.scheduled_at));
+    assert.equal(calendarEventOrder({ ...event, scheduled_at: null }), Date.parse(event.due_date));
+    assert.equal(calendarEventOrder({}), Infinity);
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
   }
 });
