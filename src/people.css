@@ -262,6 +262,14 @@
 }
 .profile-subjects input:checked + span { border-color: currentColor; background: var(--accent-soft); color: var(--nav-active); }
 .profile-subjects input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+@container profile-subjects (max-width: 270px) {
+  .profile-subjects span {
+    padding-inline: 2px;
+    font-size: .8125rem;
+    font-weight: 700;
+    hyphens: auto;
+  }
+}
 @container profile-subjects (min-width: 450px) {
   .profile-subjects { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
