@@ -20,7 +20,7 @@ const order = (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a
 const validId = (id) => Number.isSafeInteger(Number(id)) && Number(id) > 0;
 const initials = (name) => [...name.trim().split(/\s+/).slice(0, 2).map((part) => [...part][0])].join('').toLocaleUpperCase('ru-RU') || '•';
 
-export function mountConversations(root, page, { request, user, esc, openMatchId, onOpenMatch, avatarUrl }) {
+export function mountConversations(root, page, { request, user, esc, openMatchId, onOpenMatch, onMatchChange, avatarUrl }) {
   const accountId = user?.user_id ?? user?.id;
   const controller = new AbortController();
   const read = (path, options) => request(path, { ...options, signal: controller.signal });
@@ -108,7 +108,10 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
           const match = matches.find(({ id }) => id === Number(openMatchId));
           openMatchId = undefined;
           if (match) openChat(match, false);
-          else matchStatus.textContent = 'Эта переписка недоступна.';
+          else {
+            onMatchChange?.(null);
+            matchStatus.textContent = 'Эта переписка недоступна.';
+          }
         }
         drawMatches();
       } catch {
@@ -123,6 +126,7 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
       const previous = active;
       clearTimeout(timer);
       active = undefined;
+      onMatchChange?.(null);
       section.classList.remove('has-chat');
       panel.innerHTML = '<div class="tm-chat-placeholder">Выберите собеседника, чтобы открыть переписку.</div>';
       drawMatches();
@@ -145,6 +149,7 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
         syncedThrough: undefined,
       };
       active = chat;
+      onMatchChange?.(chat.id);
       section.classList.add('has-chat');
       panel.innerHTML = `<header class="tm-chat-header">
         <button class="tm-text-button tm-chat-back" type="button" data-close-chat aria-label="К списку переписок">← <span>Назад</span></button>

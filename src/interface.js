@@ -4,7 +4,6 @@ const icons = {
   feed: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16m-10 0v10"/>',
   messages: '<path d="M20.5 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.3-3A7.5 7.5 0 1 1 20.5 11.5Z"/><path d="M9 11.5h7"/>',
   notifications: '<path d="M18 8.5a6 6 0 1 0-12 0c0 6-2 6-2 8h16c0-2-2-2-2-8ZM10 20h4"/>',
-  groups: '<circle cx="9" cy="8" r="3"/><path d="M3 19v-1.5a3.5 3.5 0 0 1 3.5-3.5h5a3.5 3.5 0 0 1 3.5 3.5V19m1-13a3 3 0 0 1 0 5.5m1 2.5a4 4 0 0 1 4 4v1"/>',
   calendar: '<rect x="4" y="6" width="16" height="15" rx="2"/><path d="M8 3v6m8-6v6M4 11h16m-11 5h2m2 0h2"/>',
   theme: '<path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/>',
   logout: '<path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m5-12 4 4-4 4m-6-4h10"/>',
@@ -22,8 +21,7 @@ export function brand() {
 
 export const sections = [
   { id: 'feed', title: 'Лента анкет', label: 'Лента', icon: 'feed' },
-  { id: 'messages', title: 'Сообщения', label: 'Чаты', icon: 'messages' },
-  { id: 'groups', title: 'Группы', label: 'Группы', icon: 'groups' },
+  { id: 'messages', title: 'Чаты', label: 'Чаты', icon: 'messages' },
   { id: 'calendar', title: 'Календарь', label: 'Календарь', icon: 'calendar' },
   { id: 'notifications', title: 'Уведомления', label: 'Уведомл.', icon: 'notifications' },
   { id: 'profile', title: 'Аккаунт', label: 'Аккаунт', icon: 'account' },

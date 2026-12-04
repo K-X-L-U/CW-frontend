@@ -3,6 +3,7 @@ import './fonts.css';
 import { mountPeoplePage } from './people.js';
 import { safePhoto } from './people-data.js';
 import { mountConversations } from './conversations.js';
+import { mountChatsWorkspace } from './chats-workspace.js';
 import { landingMarkup, sections, shellMarkup } from './interface.js';
 import { makeAccessDialog } from './access-dialog.js';
 import { mountStudyPage } from './study-pages.js';
@@ -171,7 +172,7 @@ function renderPage() {
       : '<p role="status">Проверяем сессию…</p>';
     $('#session-retry')?.addEventListener('click', () => { state.sessionError = ''; renderPage(); restoreSession(); });
     $('#session-logout')?.addEventListener('click', signOut);
-  } else if (state.current === 'groups' || state.current === 'calendar') {
+  } else if (state.current === 'calendar') {
     content.innerHTML = '<div id="study-root"></div>';
     unmountPage = mountStudyPage($('#study-root'), state.current, { request, user: state.user, esc });
   } else if (state.current === 'profile' || state.current === 'feed') {
@@ -180,10 +181,16 @@ function renderPage() {
       request, user: state.user, esc, api: API, showAuth, signOut, toggleTheme,
       onNavigate: navigate, onMatch: enterMatchedChat, onIdentity: updateIdentity,
     });
+  } else if (state.current === 'messages') {
+    content.innerHTML = '<div id="chats-root"></div>';
+    unmountPage = mountChatsWorkspace($('#chats-root'), {
+      request, user: state.user, esc, openMatchId: state.openMatchId,
+      avatarUrl: (value) => safePhoto(value, API),
+    });
   } else {
     content.innerHTML = '<div id="conversations-root"></div>';
     unmountPage = mountConversations($('#conversations-root'), state.current, {
-      request, user: state.user, esc, openMatchId: state.openMatchId,
+      request, user: state.user, esc,
       onOpenMatch: enterMatchedChat, avatarUrl: (value) => safePhoto(value, API),
     });
   }
