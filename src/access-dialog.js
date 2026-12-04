@@ -5,6 +5,8 @@ const copy = {
   register: ['Создать аккаунт', 'Выберите, кого вы хотите найти.', 'Создать аккаунт'],
   recover: ['Восстановить пароль', 'Укажите почту аккаунта, чтобы запросить код восстановления.', 'Запросить код'],
   reset: ['Установить новый пароль', 'Введите код восстановления и придумайте новый пароль.', 'Сохранить пароль'],
+  change: ['Изменить пароль', 'После смены пароля войдите снова с новым паролем.', 'Изменить пароль'],
+  delete: ['Удалить аккаунт?', 'Анкета, мэтчи, сообщения и созданные группы будут удалены без возможности восстановления.', 'Удалить аккаунт'],
 };
 
 function roleFields() {
@@ -18,11 +20,15 @@ function fields(mode) {
   const email = `<label for="access-email">Электронная почта</label>
     <input id="access-email" name="email" type="email" autocomplete="email" maxlength="254" spellcheck="false" required autofocus>`;
   const password = (isNew, id = 'access-password') => `<label for="${id}">${isNew ? 'Придумайте пароль' : 'Пароль'}</label>
-    <input id="${id}" name="${mode === 'reset' ? 'new_password' : 'password'}" type="password"
+    <input id="${id}" name="${mode === 'reset' || mode === 'change' ? 'new_password' : 'password'}" type="password"
       autocomplete="${isNew ? 'new-password' : 'current-password'}" ${isNew ? 'minlength="6" aria-describedby="access-password-hint"' : ''}
       maxlength="1024" required>
     ${isNew ? '<small id="access-password-hint">Минимум 6 символов.</small>' : ''}`;
   if (mode === 'recover') return email;
+  if (mode === 'delete') return '';
+  if (mode === 'change') return `<label for="access-current">Текущий пароль</label>
+    <input id="access-current" name="current_password" type="password" autocomplete="current-password" maxlength="1024" required autofocus>
+    ${password(true)}`;
   if (mode === 'reset') return `<label for="access-token">Код восстановления</label>
     <input id="access-token" name="token" autocomplete="one-time-code" maxlength="512" spellcheck="false" required autofocus>
     ${password(true)}`;
@@ -32,10 +38,11 @@ function fields(mode) {
 function actions(mode) {
   if (mode === 'login') return `<button type="button" data-access-view="recover">Забыли пароль?</button>
     <button type="button" id="switch-auth" data-access-view="register">Создать аккаунт</button>`;
+  if (mode === 'change' || mode === 'delete') return '<button type="button" data-access-cancel>Отмена</button>';
   return '<button type="button" id="switch-auth" data-access-view="login">Вернуться ко входу</button>';
 }
 
-export function makeAccessDialog({ request, onAuthenticated }) {
+export function makeAccessDialog({ request, onAuthenticated, onSessionEnd }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'access-dialog';
   dialog.setAttribute('aria-labelledby', 'access-title');
@@ -59,7 +66,7 @@ export function makeAccessDialog({ request, onAuthenticated }) {
       <button class="ui-icon-button access-close" type="button" aria-label="Закрыть" data-access-close>${icon('close')}</button>
       <h2 id="access-title">${heading}</h2><p>${description}</p>
       <p class="access-note" role="status"></p>
-      <form id="auth-form">
+      <form id="${['change', 'delete'].includes(mode) ? 'account-action-form' : 'auth-form'}">
         ${fields(mode)}
         <p class="access-error" role="alert"></p>
         <button class="ui-button ui-button-primary" type="submit">${submitLabel} ${icon('arrow')}</button>
@@ -72,9 +79,11 @@ export function makeAccessDialog({ request, onAuthenticated }) {
     dialog.querySelector('.access-note').textContent = note;
     if (form.elements.email) form.elements.email.value = email;
     if (form.elements.token) form.elements.token.value = token;
-    const initialFocus = form.querySelector('[autofocus]');
+    const initialFocus = form.querySelector('[autofocus]') || dialog.querySelector('[data-access-cancel]');
     initialFocus.focus();
     dialog.querySelector('[data-access-close]').onclick = () => close();
+    const cancel = dialog.querySelector('[data-access-cancel]');
+    if (cancel) cancel.onclick = () => close();
     dialog.querySelectorAll('[data-access-view]').forEach((button) => {
       button.onclick = () => {
         if (pending) return;
@@ -99,9 +108,14 @@ export function makeAccessDialog({ request, onAuthenticated }) {
       error.textContent = '';
       submit.textContent = 'Подождите…';
       try {
-        const path = mode === 'recover' ? 'forgot-password' : mode === 'reset' ? 'reset-password' : mode;
-        const result = await request(`/api/auth/${path}`, {
-          method: 'POST', body: JSON.stringify(data), signal: controller.signal,
+        const path = {
+          login: '/api/auth/login', register: '/api/auth/register', recover: '/api/auth/forgot-password',
+          reset: '/api/auth/reset-password', change: '/api/me/password', delete: '/api/me',
+        }[mode];
+        const result = await request(path, {
+          method: mode === 'delete' ? 'DELETE' : 'POST',
+          ...(mode === 'delete' ? {} : { body: JSON.stringify(data) }),
+          signal: controller.signal,
         });
         if (pending !== controller) return;
         pending = undefined;
@@ -109,10 +123,17 @@ export function makeAccessDialog({ request, onAuthenticated }) {
           email = data.email;
           view('reset', { note: result.message, token: result.reset_token });
         } else if (mode === 'reset') {
+          if (onSessionEnd()) opener = document.querySelector('#public-login');
           view('login', { note: 'Пароль обновлён. Войдите с новым паролем.' });
+        } else if (mode === 'change' || mode === 'delete') {
+          close(false);
+          onSessionEnd();
+          opener = document.querySelector('#public-login');
+          dialog.showModal();
+          view('login', { note: mode === 'change' ? 'Пароль изменён. Войдите с новым паролем.' : 'Аккаунт удалён.' });
         } else {
           close(false);
-          onAuthenticated(result);
+          onAuthenticated({ ...result, email: data.email });
         }
       } catch (failure) {
         if (pending !== controller) return;
