@@ -40,7 +40,7 @@
 
 @media (min-width: 761px) {
   .feed-person > .people-portrait img {
-    object-position: center 12%;
+    object-position: center 28%;
   }
 
   .feed-person > .people-card-body {
