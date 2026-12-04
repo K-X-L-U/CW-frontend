@@ -132,6 +132,14 @@
   margin-top: 6px;
 }
 
+.context-events-row-actions [data-cancel-event] { color: var(--accent); }
+.context-events-row-actions button { padding-inline: 12px; }
+
+.context-events-cancellation > p:first-child {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
 .context-events .context-events-nearest {
   display: grid;
   justify-items: start;

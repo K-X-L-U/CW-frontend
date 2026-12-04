@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canManageContextEvent, loadContextEventPage, splitContextEventsByTime } from '../src/context-events-data.js';
+import { canManageContextEvent, createEventCancellation, loadContextEventPage, splitContextEventsByTime } from '../src/context-events-data.js';
 
 test('групповое событие редактирует фактический владелец, даже если автор неизвестен', () => {
   const group = { kind: 'group', id: 8, actorId: 12, ownerId: 12, canCreate: true };
@@ -26,6 +26,67 @@ test('личное событие редактирует только автор
   assert.equal(canManageContextEvent(match, { ...event, group_id: 8 }), false);
   assert.equal(canManageContextEvent({ ...match, canCreate: false }, event), false);
   assert.equal(canManageContextEvent({ ...match, actorId: undefined }, event), false);
+});
+
+test('отмена отправляет один DELETE только после подтверждения и убирает событие после 204', async () => {
+  const item = { id: 8, title: 'Занятие' };
+  const sibling = { id: 20, title: 'Другое занятие' };
+  const events = new Map([[item.id, item], [sibling.id, sibling]]);
+  const { signal } = new AbortController();
+  const calls = [];
+  let respond;
+  const response = new Promise((resolve) => { respond = resolve; });
+  const cancellation = createEventCancellation((path, options) => {
+    calls.push([path, options]);
+    return response;
+  }, events, signal);
+
+  cancellation.select(item);
+  assert.equal(cancellation.item, item);
+  assert.equal(cancellation.dismiss(), true);
+  assert.equal(cancellation.item, null);
+  assert.equal(await cancellation.confirm(), false);
+  assert.deepEqual(calls, []);
+  assert.equal(events.has(item.id), true);
+
+  cancellation.select(item);
+  const deleting = cancellation.confirm();
+  assert.equal(cancellation.pending, true);
+  assert.equal(events.has(item.id), true);
+  assert.equal(await cancellation.confirm(), false);
+  assert.equal(cancellation.dismiss(), false);
+  assert.deepEqual(calls, [['/api/events/8', { method: 'DELETE', signal }]]);
+  respond(null);
+  assert.equal(await deleting, true);
+  assert.equal(cancellation.pending, false);
+  assert.equal(cancellation.item, null);
+  assert.deepEqual([...events.values()], [sibling]);
+});
+
+test('после ошибки отмену можно повторить, а поздний ответ после ухода не меняет расписание', async () => {
+  const item = { id: 8, title: 'Занятие' };
+  const events = new Map([[item.id, item]]);
+  const controller = new AbortController();
+  let attempts = 0;
+  let respond;
+  const secondResponse = new Promise((resolve) => { respond = resolve; });
+  const cancellation = createEventCancellation(() => {
+    if (++attempts === 1) return Promise.reject(new Error('Ошибка сервера'));
+    return secondResponse;
+  }, events, controller.signal);
+
+  cancellation.select(item);
+  await assert.rejects(cancellation.confirm(), /Ошибка сервера/);
+  assert.equal(cancellation.pending, false);
+  assert.equal(cancellation.item, item);
+  assert.equal(events.get(item.id), item);
+  const deleting = cancellation.confirm();
+  controller.abort();
+  respond(null);
+  assert.equal(await deleting, false);
+  assert.equal(events.get(item.id), item);
+  assert.equal(await cancellation.confirm(), false);
+  assert.equal(attempts, 2);
 });
 
 test('прошедшее событие и ближайшее предстоящее могут приходиться на один день', () => {

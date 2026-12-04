@@ -1,5 +1,5 @@
 import { calendarDateKey, calendarEventDate, calendarMonthDays, eventDateInput, eventPayload, eventUpdatePayload, httpUrl } from './study-data.js';
-import { canManageContextEvent, loadContextEventPage, splitContextEventsByTime } from './context-events-data.js';
+import { canManageContextEvent, createEventCancellation, loadContextEventPage, splitContextEventsByTime } from './context-events-data.js';
 import './context-events.css';
 
 const dateLabel = new Intl.DateTimeFormat('ru', { dateStyle: 'full' });
@@ -28,9 +28,9 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
     <button type="button" class="ui-icon-button" data-close aria-label="Закрыть">×</button>
   </header>
   <div class="context-events-body">
+    <p data-success role="status"></p>
+    <p data-schedule-error role="alert"></p>
     <section data-schedule hidden>
-      <p data-success role="status"></p>
-      <p data-schedule-error role="alert"></p>
       <div class="context-events-toolbar">
         <h3 data-month aria-live="polite"></h3>
         <div>
@@ -75,7 +75,15 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
         </div>
       </fieldset>
       <p class="context-events-feedback" data-feedback role="status"></p>
-    </form>` : ''}
+    </form>
+    <section class="context-events-cancellation" data-cancellation hidden>
+      <p>Отменить событие «<strong data-cancellation-title></strong>»?</p>
+      <div class="context-events-actions">
+        <button type="button" class="ui-button ui-button-outline" data-keep-event>Оставить событие</button>
+        <button type="button" class="ui-button ui-button-primary" data-confirm-cancellation>Отменить событие</button>
+      </div>
+      <p class="context-events-feedback" data-cancellation-feedback role="status"></p>
+    </section>` : ''}
   </div>`;
 
   const find = (selector) => dialog.querySelector(selector);
@@ -90,6 +98,11 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
   const loading = find('[data-loading]');
   const selectedLabel = find('[data-selected]');
   const events = new Map();
+  const cancellation = createEventCancellation(request, events, lifetime.signal);
+  const confirmation = find('[data-cancellation]');
+  const keepEvent = find('[data-keep-event]');
+  const confirmCancellation = find('[data-confirm-cancellation]');
+  const cancellationFeedback = find('[data-cancellation-feedback]');
   const unavailableEvents = new Set();
   const submit = form?.querySelector('[type=submit]');
   const back = form?.querySelector('[data-cancel]');
@@ -101,7 +114,7 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
   let saving = false;
   let fixedDate = '';
   let editing = null;
-  let editList = null;
+  let actionList = null;
 
   function cleanup() {
     if (lifetime.signal.aborted) return;
@@ -141,6 +154,8 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
             <div class="context-events-row-actions">
               <button type="button" class="ui-button ui-button-outline" data-edit-event="${item.id}"
                 aria-label="Изменить: ${esc(item.title)}">Изменить</button>
+              <button type="button" class="ui-button ui-button-outline" data-cancel-event="${item.id}"
+                aria-label="Отменить событие: ${esc(item.title)}">Отменить событие</button>
             </div>` : ''}
         </div>
       </li>`;
@@ -227,6 +242,7 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
 
   function showSchedule() {
     editing = null;
+    if (confirmation) confirmation.hidden = true;
     if (form) form.hidden = true;
     schedule.hidden = false;
     title.textContent = 'Расписание';
@@ -267,6 +283,53 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
     if (dialog.open) form.elements.title.focus({ preventScroll: true });
   }
 
+  function returnToEvent(eventId, action) {
+    showSchedule();
+    (actionList?.querySelector(`[data-${action}-event="${eventId}"]`) ?? selectedLabel).focus();
+    actionList = null;
+  }
+
+  function showCancellation(item) {
+    cancellation.select(item);
+    title.textContent = 'Отмена события';
+    find('[data-cancellation-title]').textContent = item.title;
+    cancellationFeedback.textContent = '';
+    find('[data-success]').textContent = '';
+    find('[data-schedule-error]').textContent = '';
+    schedule.hidden = true;
+    confirmation.hidden = false;
+    body.scrollTop = 0;
+    keepEvent.focus();
+  }
+
+  function leaveCancellation() {
+    const item = cancellation.item;
+    if (cancellation.dismiss()) returnToEvent(item.id, 'cancel');
+  }
+
+  async function submitCancellation() {
+    const item = cancellation.item;
+    if (!item || cancellation.pending || !canManage(item)) return;
+    keepEvent.disabled = confirmCancellation.disabled = true;
+    cancellationFeedback.textContent = 'Отменяем событие…';
+    try {
+      if (await cancellation.confirm() && !lifetime.signal.aborted) {
+        actionList = null;
+        showSchedule();
+        find('[data-success]').textContent = 'Событие отменено.';
+      }
+    } catch (error) {
+      if (!lifetime.signal.aborted && !recoverUnavailableEvent(error, item)) {
+        cancellationFeedback.textContent = error.message || 'Не удалось отменить событие. Попробуйте ещё раз.';
+      }
+    } finally {
+      if (!lifetime.signal.aborted) {
+        keepEvent.disabled = confirmCancellation.disabled = false;
+        if (!confirmation.hidden) keepEvent.focus();
+      }
+    }
+  }
+
   function recoverUnavailableEvent(error, item) {
     if (error.status !== 403 && error.status !== 404) return false;
     unavailableEvents.add(item.id);
@@ -274,10 +337,11 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
     offset = 0;
     previousPage = '';
     complete = false;
-    editList = null;
+    actionList = null;
+    cancellation.dismiss();
     showSchedule();
     find('[data-schedule-error]').textContent = error.status === 403
-      ? 'У вас больше нет права изменять это событие.'
+      ? 'У вас больше нет права управлять этим событием.'
       : 'Событие больше недоступно.';
     return true;
   }
@@ -313,22 +377,22 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
       cleanup();
       return;
     }
-    if (!button || saving) return;
+    if (!button || saving || cancellation.pending) return;
+    if (button === keepEvent) leaveCancellation();
+    if (button === confirmCancellation) void submitCancellation();
     if (button === retry) loadEvents();
     if (button.hasAttribute('data-create')) showEditor({ date: selectedDate });
-    if (button.dataset.editEvent) {
-      const item = events.get(Number(button.dataset.editEvent));
+    if (button.dataset.editEvent || button.dataset.cancelEvent) {
+      const item = events.get(Number(button.dataset.editEvent || button.dataset.cancelEvent));
       if (canManage(item)) {
-        editList = history.contains(button) ? history : find('[data-events]');
-        showEditor({ item });
+        actionList = history.contains(button) ? history : find('[data-events]');
+        if (button.dataset.editEvent) showEditor({ item });
+        else showCancellation(item);
       }
     }
     if (button === back) {
       if (editing) {
-        const eventId = editing.id;
-        showSchedule();
-        (editList?.querySelector(`[data-edit-event="${eventId}"]`) ?? selectedLabel).focus();
-        editList = null;
+        returnToEvent(editing.id, 'edit');
       } else if (fixedDate) {
         showSchedule();
         find('[data-create]').focus();
@@ -353,7 +417,7 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
   form?.elements.event_type.addEventListener('change', updateTimeLabel);
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (saving || lifetime.signal.aborted || form.hidden) return;
+    if (saving || cancellation.pending || lifetime.signal.aborted || form.hidden) return;
     const feedback = find('[data-feedback]');
     const fieldset = form.querySelector('fieldset');
     const current = editing;
@@ -393,7 +457,8 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
 
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
-    cleanup();
+    if (cancellation.item) leaveCancellation();
+    else cleanup();
   });
   dialog.addEventListener('close', cleanup);
   signal?.addEventListener('abort', cleanup, { once: true });

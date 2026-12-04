@@ -11,6 +11,35 @@ export function canManageContextEvent(target, event) {
     && event.created_by === target.actorId;
 }
 
+export function createEventCancellation(request, events, signal) {
+  let item = null;
+  let pending = false;
+  return {
+    get item() { return item; },
+    get pending() { return pending; },
+    select(event) { item = event; },
+    dismiss() {
+      if (!item || pending) return false;
+      item = null;
+      return true;
+    },
+    async confirm() {
+      if (!item || pending || signal.aborted) return false;
+      const { id } = item;
+      pending = true;
+      try {
+        await request(`/api/events/${id}`, { method: 'DELETE', signal });
+        if (signal.aborted) return false;
+        events.delete(id);
+        item = null;
+        return true;
+      } finally {
+        pending = false;
+      }
+    },
+  };
+}
+
 export function splitContextEventsByTime(dayRows, now) {
   const upcoming = [];
   const past = [];
