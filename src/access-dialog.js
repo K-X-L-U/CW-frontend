@@ -35,10 +35,10 @@ function fields(mode) {
   return `${email}${password(mode === 'register')}${mode === 'register' ? roleFields() : ''}`;
 }
 
-function actions(mode) {
+function actions(mode, fromAccount) {
   if (mode === 'login') return `<button type="button" data-access-view="recover">Забыли пароль?</button>
     <button type="button" id="switch-auth" data-access-view="register">Создать аккаунт</button>`;
-  if (mode === 'change' || mode === 'delete') return '<button type="button" data-access-cancel>Отмена</button>';
+  if (fromAccount || mode === 'change' || mode === 'delete') return '<button type="button" data-access-cancel>Отмена</button>';
   return '<button type="button" id="switch-auth" data-access-view="login">Вернуться ко входу</button>';
 }
 
@@ -50,6 +50,7 @@ export function makeAccessDialog({ request, onAuthenticated, onSessionEnd }) {
   let opener;
   let pending;
   let email = '';
+  let fromAccount = false;
 
   function close(restoreFocus = true) {
     pending?.abort();
@@ -58,6 +59,7 @@ export function makeAccessDialog({ request, onAuthenticated, onSessionEnd }) {
     if (restoreFocus && opener?.isConnected) opener.focus();
     opener = undefined;
     email = '';
+    fromAccount = false;
   }
 
   function view(mode, { note = '', token = '' } = {}) {
@@ -71,7 +73,7 @@ export function makeAccessDialog({ request, onAuthenticated, onSessionEnd }) {
         <p class="access-error" role="alert"></p>
         <button class="ui-button ui-button-primary" type="submit">${submitLabel} ${icon('arrow')}</button>
       </form>
-      <div class="access-actions">${actions(mode)}</div>
+      <div class="access-actions">${actions(mode, fromAccount)}</div>
     </div>`;
     const form = dialog.querySelector('form');
     const submit = form.querySelector('[type="submit"]');
@@ -124,6 +126,7 @@ export function makeAccessDialog({ request, onAuthenticated, onSessionEnd }) {
           view('reset', { note: result.message, token: result.reset_token });
         } else if (mode === 'reset') {
           if (onSessionEnd()) opener = document.querySelector('#public-login');
+          fromAccount = false;
           view('login', { note: 'Пароль обновлён. Войдите с новым паролем.' });
         } else if (mode === 'change' || mode === 'delete') {
           close(false);
@@ -168,8 +171,10 @@ export function makeAccessDialog({ request, onAuthenticated, onSessionEnd }) {
       first.focus();
     }
   });
-  return (mode, trigger = document.activeElement) => {
+  return (mode, trigger = document.activeElement, { accountEmail } = {}) => {
     opener = trigger;
+    fromAccount = accountEmail !== undefined;
+    email = mode === 'recover' ? accountEmail || '' : '';
     if (!dialog.open) dialog.showModal();
     view(mode);
   };
