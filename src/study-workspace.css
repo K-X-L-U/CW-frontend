@@ -1,0 +1,133 @@
+.study-page {
+  gap: clamp(14px, 2.4vw, 26px);
+  max-width: 1200px;
+  line-height: 1.5;
+}
+
+.study-groups { grid-template-columns: minmax(230px, .48fr) minmax(0, 1fr); }
+.study-group-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.study-group-header h2 { min-width: 0; }
+.study-group-header [data-group-event-menu] { flex: 0 0 auto; }
+
+.study-page .study-panel {
+  padding: clamp(15px, 2.4vw, 28px);
+  border-radius: 15px;
+}
+
+.study-page .study-panel h2 {
+  margin: 0 0 14px;
+  font-size: clamp(1.2rem, 2.3vw, 1.6rem);
+  font-weight: 800;
+  letter-spacing: -.045em;
+  line-height: 1.15;
+}
+
+.study-page .study-panel-header h2 { margin: 0; }
+.study-panel-header { padding-bottom: 15px; border-bottom: 1px solid var(--line); }
+.study-page .study-panel :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.study-page input[type="time"] { inline-size: 100%; }
+.study-page .study-panel .ui-button { max-width: 100%; min-height: 44px; font-size: .86rem; }
+.study-page .study-panel .ui-button-primary:hover:disabled { background: var(--accent); }
+.study-page .study-panel label { margin: 0; }
+.study-page .study-panel form,
+.study-page .study-panel fieldset { display: grid; gap: 7px; }
+.study-page .study-panel fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+.study-page :is(fieldset, [data-create-group]) > label:not(:first-child) { margin-top: 6px; }
+.study-page form button[type="submit"] { margin-top: 5px; }
+.study-page .study-feedback { min-height: 0; margin: 8px 0 0; font-size: .875rem; }
+.study-page .study-feedback:empty { margin: 0; }
+.study-page .study-feedback[data-kind="info"] { color: var(--green); }
+.study-page .study-panel :is(.study-muted, small) { color: var(--muted); font-size: .875rem; }
+
+.study-page .study-state {
+  margin: 13px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  background: var(--bg);
+  font-size: .875rem;
+}
+.study-page .study-empty { border-style: dashed; }
+.study-page .study-loading { border-inline-start: 3px solid var(--green); }
+.study-page .study-error {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+  margin: 13px 0 0;
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: .875rem;
+}
+.study-page .study-error p { margin: 0; }
+
+.study-page .study-group-list { gap: 5px; margin: 0; }
+.study-page .study-group-list > li { display: block; padding: 0; border: 0; }
+.study-page .study-group-choice {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 800;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.study-page .study-group-choice:hover { border-color: var(--accent); }
+.study-page .study-group-choice[aria-pressed="true"] {
+  border-color: var(--accent);
+  border-inline-start-width: 4px;
+  padding-inline-start: 8px;
+  background: var(--accent-soft);
+  color: var(--nav-active);
+}
+.study-page .study-members { gap: 0; margin: 5px 0 0; }
+.study-page .study-members > li {
+  gap: 8px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  flex-wrap: wrap;
+}
+.study-members > li > span { min-width: 0; flex: 1 1 9rem; font-weight: 700; }
+.study-page .study-members button { color: var(--accent); }
+.study-page [data-candidates]:not(:empty) { margin-top: 14px; }
+
+.study-disclosure { border-top: 1px solid var(--line); margin-top: 16px; }
+.study-page .study-disclosure > summary {
+  display: list-item;
+  min-height: 44px;
+  margin: 0;
+  padding: 11px 0 8px;
+  color: var(--accent);
+  font-size: .9rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.study-page .study-disclosure form { margin-top: 5px; }
+
+@media (max-width: 960px) {
+  .study-groups { grid-template-columns: minmax(0, 1fr); }
+}

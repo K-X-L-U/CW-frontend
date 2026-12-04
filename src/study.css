@@ -1,22 +1,3 @@
-.sidebar .nav-item .nav-label {
-  width: auto;
-  font: inherit;
-  text-align: left;
-}
-
-.sidebar .nav-item .nav-short { display: none; }
-
-:root[data-theme="light"] .shell { background: var(--bg); }
-:root[data-theme="light"] .shell :is(.sidebar, .sidebar-foot) {
-  background: var(--panel);
-  color: var(--ink);
-  border-color: var(--line);
-}
-:root[data-theme="light"] .sidebar .nav-item { color: #4c5968; }
-:root[data-theme="light"] .sidebar .nav-item:is(.active, :hover) {
-  background: var(--accent-soft);
-  color: #aa3019;
-}
 :root[data-theme="light"] .study-panel :is(.study-muted, small, time) { color: #506071; }
 :root[data-theme="light"] .study-panel :is(.study-error, .study-feedback[data-kind="error"]) {
   color: #aa3019;
@@ -51,8 +32,7 @@
 }
 .study-panel button { justify-self: start; min-height: 40px; }
 .study-panel button:disabled { opacity: .6; cursor: default; }
-.study-panel :is(button, input, select, a, summary):focus-visible,
-.sidebar .nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.study-panel :is(button, input, select, a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .study-muted { color: var(--muted); margin: 9px 0; }
 .study-feedback { min-height: 1.25em; margin: 8px 0 0; }
 .study-error, .study-feedback[data-kind="error"] { color: var(--accent); }
@@ -69,34 +49,7 @@
   border-radius: 10px;
 }
 .study-list > li > button { flex: 0 0 auto; }
-.study-event > div { display: grid; gap: 4px; }
-.study-event > div:last-child { text-align: right; font-size: .78rem; }
-.study-event small, .study-event time { color: var(--muted); }
-.study-day h3 { font-size: .86rem; font-weight: 700; margin: 14px 0 6px; }
-.study-past summary { margin: 14px 0 8px; cursor: pointer; }
-.study-calendar [data-event-more] { margin-top: 12px; }
 
 @media (max-width: 850px) {
   .study-page { grid-template-columns: 1fr; }
-  .sidebar .nav-item .nav-label { display: none; }
-}
-
-@media (max-width: 600px) {
-  .sidebar nav {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 2px;
-  }
-
-  .sidebar .nav-item { padding: 5px 1px; }
-  .sidebar .nav-item .nav-label { display: none; }
-  .sidebar .nav-item .nav-short {
-    display: block;
-    max-width: 100%;
-    overflow: hidden;
-    font: inherit !important;
-    text-overflow: ellipsis;
-  }
-  .study-event { flex-wrap: wrap; }
-  .study-event > div:last-child { text-align: left; }
 }

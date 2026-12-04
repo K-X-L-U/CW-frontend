@@ -1,0 +1,53 @@
+.shell .main:has(.feed-page) {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - var(--cabinet-nav-height, 0px));
+  padding-bottom: 12px;
+}
+
+.main:has(.feed-page) > #content,
+#people-root:has(.feed-page),
+.people-page.feed-page,
+.feed-page > #feed-list:has(.feed-person) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.people-page.feed-page {
+  width: 100%;
+  max-width: none;
+}
+
+.feed-page .feed-person {
+  flex: 1 0 auto;
+}
+
+.feed-page .feed-person::before {
+  content: '';
+  flex: 0 0 clamp(110px, 24dvh, 220px);
+}
+
+.feed-person > .people-portrait {
+  max-height: calc(100dvh - var(--cabinet-nav-height, 0px));
+}
+
+.feed-page > .people-feedback {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 761px) {
+  .feed-person > .people-portrait img {
+    object-position: center 28%;
+  }
+
+  .feed-person > .people-card-body {
+    grid-template-columns: minmax(0, 60ch);
+  }
+
+  .feed-person > .people-card-body::before {
+    height: clamp(70px, 12dvh, 130px);
+  }
+}
