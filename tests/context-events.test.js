@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadContextEventPage } from '../src/context-events-data.js';
+import { loadContextEventPage, splitContextEventsByTime } from '../src/context-events-data.js';
+
+test('прошедшее событие и ближайшее предстоящее могут приходиться на один день', () => {
+  const day = '2026-12-04';
+  const morning = { date: new Date('2026-12-04T09:00:00') };
+  const evening = { date: new Date('2026-12-04T18:00:00') };
+  const tomorrow = { date: new Date('2026-12-05T09:00:00') };
+  const dayRows = new Map([[day, [morning, evening]], ['2026-12-05', [tomorrow]], ['', [{ date: null }]]]);
+
+  assert.deepEqual(splitContextEventsByTime(dayRows, new Date('2026-12-04T12:00:00')), {
+    upcoming: [[day, [evening]], ['2026-12-05', [tomorrow]]],
+    past: [[day, [morning]]],
+  });
+  assert.deepEqual(splitContextEventsByTime(dayRows, new Date('2026-12-04T19:00:00')).upcoming,
+    [['2026-12-05', [tomorrow]]]);
+});
 
 test('контекст сохраняется на следующих страницах, включая выдачу после offset 10000', async () => {
   const unrelated = Array.from({ length: 100 }, (_, index) => ({ id: index + 10, group_id: 89 }));

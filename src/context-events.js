@@ -1,5 +1,5 @@
 import { calendarDateKey, calendarEventDate, calendarMonthDays, eventPayload, httpUrl } from './study-data.js';
-import { loadContextEventPage } from './context-events-data.js';
+import { loadContextEventPage, splitContextEventsByTime } from './context-events-data.js';
 import './context-events.css';
 
 const dateLabel = new Intl.DateTimeFormat('ru', { dateStyle: 'full' });
@@ -46,6 +46,7 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
       <p data-loading role="status"></p>
       <button type="button" class="ui-button ui-button-outline" data-retry hidden>Повторить загрузку</button>
       <div data-events></div>
+      <div data-nearest></div>
       <details data-history hidden><summary>Все события</summary><div data-history-events></div></details>
     </section>
     ${target.canCreate ? `<form data-form hidden>
@@ -130,14 +131,11 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
     }).join('')}</ul>`;
   }
 
-  function drawHistory(dayRows = rowsByDay()) {
+  function drawHistory(dayRows, { upcoming, past }) {
     if (!history.open) return;
-    const today = calendarDateKey(new Date());
-    const dated = [...dayRows].filter(([key]) => key);
     const groups = [
-      ['Сегодня', dated.filter(([key]) => key === today)],
-      ['Предстоящие', dated.filter(([key]) => key > today)],
-      ['Прошедшие', dated.filter(([key]) => key < today).reverse()],
+      ['Предстоящие', upcoming],
+      ['Прошедшие', past],
       ['Без даты', dayRows.has('') ? [['', dayRows.get('')]] : []],
     ];
     find('[data-history-events]').innerHTML = groups.filter(([, days]) => days.length)
@@ -148,7 +146,8 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
 
   function drawSchedule(focusDay = false) {
     const selected = calendarDateKey(selectedDate);
-    const today = calendarDateKey(new Date());
+    const now = new Date();
+    const today = calendarDateKey(now);
     const dayRows = rowsByDay();
     const month = monthLabel.format(selectedDate);
     find('[data-month]').textContent = month[0].toLocaleUpperCase('ru') + month.slice(1);
@@ -167,8 +166,21 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
     if (focusDay) grid.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
     const rows = dayRows.get(selected);
     find('[data-events]').innerHTML = rows ? eventList(rows) : complete ? '<p>На этот день событий нет.</p>' : '';
+    const eventTimes = splitContextEventsByTime(dayRows, now);
+    const [nearestDay, nearestRows] = eventTimes.upcoming[0] ?? [];
+    const nearest = find('[data-nearest]');
+    const restoreNearestFocus = nearest.contains(document.activeElement);
+    nearest.innerHTML = complete && nearestDay && nearestDay !== selected
+      ? `<button type="button" class="ui-button ui-button-outline context-events-nearest" data-jump="${nearestDay}">
+          <span>Ближайшее событие</span>
+          <strong>${esc(nearestRows[0].item.title)}</strong>
+          <time datetime="${nearestRows[0].date.toISOString()}">${dateLabel.format(nearestRows[0].date)}
+            · ${timeLabel.format(nearestRows[0].date)}</time>
+        </button>`
+      : '';
+    if (restoreNearestFocus) (nearest.querySelector('button') ?? selectedLabel).focus({ preventScroll: true });
     history.hidden = events.size === 0;
-    drawHistory(dayRows);
+    drawHistory(dayRows, eventTimes);
   }
 
   async function loadEvents() {
@@ -254,8 +266,11 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
 
   dialog.addEventListener('click', (event) => {
     const button = event.target.closest('button');
+    if (button === closeButton) {
+      cleanup();
+      return;
+    }
     if (!button || saving) return;
-    if (button === closeButton) cleanup();
     if (button === retry) loadEvents();
     if (button.hasAttribute('data-create')) showEditor(selectedDate);
     if (button.hasAttribute('data-cancel')) {
@@ -275,7 +290,11 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
     }
   });
 
-  history.addEventListener('toggle', () => drawHistory());
+  history.addEventListener('toggle', () => {
+    if (!history.open) return;
+    const dayRows = rowsByDay();
+    drawHistory(dayRows, splitContextEventsByTime(dayRows, new Date()));
+  });
   form?.elements.event_type.addEventListener('change', updateTimeLabel);
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -290,7 +309,6 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
       const submittedDate = calendarEventDate(payload);
       saving = true;
       fieldset.disabled = true;
-      closeButton.disabled = true;
       feedback.textContent = 'Сохраняем событие…';
       const saved = await request('/api/events', {
         method: 'POST', body: JSON.stringify(payload), signal: lifetime.signal,
@@ -308,7 +326,6 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
       if (!lifetime.signal.aborted) {
         if (saving) {
           fieldset.disabled = false;
-          closeButton.disabled = false;
           if (!form.hidden) submit.focus();
         }
         saving = false;
@@ -318,7 +335,7 @@ export function openContextEvents({ request, esc, target, view, trigger, signal 
 
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
-    if (!saving) cleanup();
+    cleanup();
   });
   dialog.addEventListener('close', cleanup);
   signal?.addEventListener('abort', cleanup, { once: true });
