@@ -1,5 +1,4 @@
 .people-page { max-width: 1180px; }
-.feed-page { width: min(100%, 456px); margin-inline: auto; }
 .feed-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 16px; }
 .feed-controls { display: flex; flex: 1 1 180px; min-width: 0; align-items: center; gap: 8px; }
 .feed-controls label { font-weight: 800; }
@@ -38,8 +37,6 @@
   color: var(--leaf-ink);
 }
 .people-card {
-  width: min(100%, 456px);
-  min-height: 570px;
   border: 1px solid var(--line);
   border-radius: 20px;
   overflow: clip;
@@ -81,7 +78,6 @@
   pointer-events: none;
 }
 .people-card-body { margin-top: auto; }
-.people-card::before { content: ""; flex: 0 0 clamp(184px, 40vw, 255px); }
 .people-role { margin: 0 0 3px; color: var(--muted); font-weight: 700; font-size: .88rem; }
 .people-page h2 { overflow-wrap: anywhere; letter-spacing: -.04em; font-weight: 800; line-height: 1.15; }
 .people-card h2 { margin: 0; font-size: clamp(1.7rem, 3.7vw, 2.45rem); }
@@ -272,7 +268,6 @@
 .profile-save { margin-top: 8px; }
 
 @media (max-width: 760px) {
-  .people-card { min-height: clamp(410px, calc(100dvh - 238px), 490px); }
   .people-card-body { gap: 10px; }
   .feed-toolbar { gap: 6px; margin-bottom: 10px; }
   .feed-controls { flex-basis: 150px; }

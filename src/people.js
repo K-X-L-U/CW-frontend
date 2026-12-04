@@ -2,6 +2,7 @@ import { icon } from './interface.js';
 import { cropAvatar } from './avatar-crop.js';
 import { profilePayload, safePhoto } from './people-data.js';
 import './people.css';
+import './feed-layout.css';
 
 const levels = { oge: 'ОГЭ', ege: 'ЕГЭ', university: 'Университет' };
 const roleName = (role) => role === 'tutor' ? 'Преподаватель' : 'Ученик';

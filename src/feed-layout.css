@@ -1,0 +1,83 @@
+.shell .main:has(.feed-page) {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - var(--cabinet-nav-height, 0px));
+  padding-bottom: 12px;
+}
+
+.main:has(.feed-page) > #content,
+#people-root:has(.feed-page),
+.people-page.feed-page,
+.feed-page > #feed-list:has(.feed-person) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.people-page.feed-page {
+  width: 100%;
+  max-width: none;
+}
+
+.feed-page .feed-person {
+  flex: 1 0 auto;
+}
+
+.feed-page .feed-person::before {
+  content: '';
+  flex: 0 0 clamp(110px, 24dvh, 220px);
+}
+
+.feed-person > .people-portrait {
+  max-height: calc(100dvh - var(--cabinet-nav-height, 0px));
+}
+
+.feed-page > .people-feedback {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 761px) {
+  .feed-page .feed-person {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .feed-page .feed-person::before {
+    content: none;
+  }
+
+  .feed-person > .people-portrait {
+    position: relative;
+    min-height: 260px;
+    max-height: none;
+  }
+
+  .feed-person > .people-portrait img {
+    object-fit: contain;
+    object-position: center;
+  }
+
+  .feed-person > .people-portrait:has(img) span {
+    display: none;
+  }
+
+  .feed-person > .people-portrait::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 24%;
+    background: linear-gradient(transparent, var(--leaf));
+  }
+
+  .feed-person > .people-card-body {
+    align-content: end;
+    margin: 0;
+    background: linear-gradient(transparent, var(--leaf));
+  }
+
+  .feed-person > .people-card-body::before {
+    content: none;
+  }
+}
