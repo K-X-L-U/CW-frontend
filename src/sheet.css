@@ -1,0 +1,49 @@
+body:has(.tm-sheet[open]) { overflow: hidden; }
+.tm-sheet {
+  width: min(610px, 100% - 32px);
+  max-width: none;
+  max-height: min(90dvh, 960px);
+  border: 1px solid var(--line);
+  padding: 0;
+  border-radius: 22px;
+  background: var(--panel);
+  color: var(--ink);
+  overflow: hidden;
+  box-shadow: 0 16px 70px #0e211b30;
+}
+.tm-sheet[open] { display: flex; flex-direction: column; }
+.tm-sheet::backdrop { background: #0e211b99; }
+.tm-sheet [hidden], .tm-sheet .tm-sheet-expand { display: none; }
+.tm-sheet-head { display: flex; align-items: center; gap: 5px; padding: 14px 18px 14px 24px; border-bottom: 1px solid var(--line); }
+.tm-sheet-head h2 { margin: 0 auto 0 0; min-width: 0; font: 700 clamp(1.35rem, 3.2vw, 1.8rem)/1.15 var(--serif); overflow-wrap: anywhere; }
+.tm-sheet-head .ui-icon-button { flex: none; font-size: 1.35rem; }
+.tm-sheet-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: clamp(16px, 4vw, 24px); overflow-wrap: anywhere; }
+.tm-sheet :is(input,select,textarea,button,summary,a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tm-sheet-head h2:focus { outline: none; }
+@keyframes sheet-rise {
+  from { opacity: .3; transform: translateY(min(96px, 30%)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tm-sheet[open] { animation: ui-dialog 240ms ease-out; }
+  .tm-sheet[open].feed-subject-panel { animation-name: ui-fade; }
+  @media (max-width: 700px) {
+    .tm-sheet[open], .tm-sheet[open].feed-subject-panel {
+      animation: sheet-rise 270ms cubic-bezier(.2,.8,.25,1);
+    }
+  }
+}
+@media (max-width: 700px) {
+  .tm-sheet {
+    inset: auto 0 0;
+    width: 100%;
+    margin: 0;
+    max-height: calc(92dvh - env(safe-area-inset-top));
+    border-radius: 22px 22px 0 0;
+  }
+  .tm-sheet-head { position: relative; padding: 14px 10px 8px 18px; touch-action: none; }
+  .tm-sheet-head::before { content: ''; position: absolute; top: 6px; left: calc(50% - 18px); width: 36px; height: 4px; background: var(--line); border-radius: 5px; }
+  .tm-sheet .tm-sheet-expand { display: inline-flex; }
+  .tm-sheet.is-expanded { height: calc(100dvh - env(safe-area-inset-top)); max-height: none; }
+  .tm-sheet-body { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+  .tm-sheet :is(input,select,textarea) { font-size: 1rem; }
+}

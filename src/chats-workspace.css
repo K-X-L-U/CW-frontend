@@ -41,6 +41,11 @@
 .chats-tab:hover { background: var(--bg); color: var(--ink); }
 .chats-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--nav-active); }
 
+@media (prefers-reduced-motion: no-preference) {
+  .chats-tab { transition: color 180ms ease, background-color 180ms ease; }
+  .chats-panel:not([hidden]) { animation: ui-fade 200ms ease-out; }
+}
+
 .chats-tab:focus-visible,
 .chats-panel:focus-visible {
   outline: 2px solid var(--accent);
@@ -54,4 +59,22 @@
 
 .chats-panel :is(.tm-chat-sidebar, .tm-chat-history) {
   touch-action: pan-y pinch-zoom;
+}
+
+@media (max-width: 700px) {
+  .shell:has(#chats-root .has-chat) {
+    --cabinet-nav-height: 0px;
+    display: block;
+    padding: 0;
+    min-height: 0;
+  }
+  .shell:has(#chats-root .has-chat) :is(.sidebar, .topbar, .chats-tabs) { display: none; }
+  .shell .main:has(#chats-root .has-chat) { min-height: 0; padding: 0; }
+  .chats-panel:has(.has-chat) { min-height: 0; }
+  #chats-root .has-chat .tm-chat-layout { border: 0; border-radius: 0; }
+  #chats-root .has-chat .tm-chat-main {
+    height: var(--tm-keyboard-height, 100dvh);
+    padding-top: env(safe-area-inset-top);
+  }
+  #chats-root .tm-chat-composer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 }

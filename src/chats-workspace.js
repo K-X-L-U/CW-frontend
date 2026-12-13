@@ -1,5 +1,4 @@
 import { mountConversations } from './conversations.js';
-import { mountGroupsPage } from './study-pages.js';
 import './chats-workspace.css';
 
 const TABS = [
@@ -25,6 +24,7 @@ export function mountChatsWorkspace(root, options) {
   let activeTab = -1;
   let unmountPanel;
   let matchId = options.openMatchId;
+  let groupId = options.openGroupId;
   let swipe;
   let suppressClick;
 
@@ -41,11 +41,16 @@ export function mountChatsWorkspace(root, options) {
         tab.tabIndex = selected ? 0 : -1;
         panels[tabIndex].hidden = !selected;
       });
-      unmountPanel = index === 0
-        ? mountConversations(panels[index], 'messages', {
-          ...options, openMatchId: matchId, onMatchChange: (id) => { matchId = id; },
-        })
-        : mountGroupsPage(panels[index], options);
+      unmountPanel = mountConversations(panels[index], 'messages', {
+        ...options,
+        kind: index === 0 ? 'match' : 'group',
+        openMatchId: matchId,
+        openGroupId: groupId,
+        onDialogChange(id) {
+          if (index === 0) matchId = id;
+          else groupId = id;
+        },
+      });
     }
     if (focusTab) tabs[index].focus({ preventScroll: true });
   }
@@ -85,6 +90,7 @@ export function mountChatsWorkspace(root, options) {
       return;
     }
     if (event.button !== 0 || !panels[activeTab].contains(event.target)) return;
+    if (event.target.closest('.tm-chat-main')) return;
     const control = event.target.closest(CONTROL);
     if ((control && !control.matches(ROW)) || !window.getSelection()?.isCollapsed) return;
     swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -123,7 +129,7 @@ export function mountChatsWorkspace(root, options) {
   document.addEventListener('pointercancel', cancelSwipe, { signal });
   document.addEventListener('lostpointercapture', cancelSwipe, { signal });
   window.addEventListener('blur', () => { swipe = undefined; }, { signal });
-  activate(0);
+  activate(groupId ? 1 : 0);
 
   return () => {
     swipe = undefined;

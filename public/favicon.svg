@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <style>
+    .tile { fill: #254b3a }
+    .book { fill: #fffaef }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: #fbf1df }
+      .book { fill: #254b3a }
+    }
+  </style>
+  <rect class="tile" width="32" height="32" rx="8"/>
+  <path class="book" d="M5 8h5q3 0 5 2v15q-2-2-5-2H5zM27 8h-5q-3 0-5 2v15q2-2 5-2h5z"/>
+  <path fill="#ed754e" d="M20 8h4v9l-2-2-2 2z"/>
+</svg>

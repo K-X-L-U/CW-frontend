@@ -1,0 +1,48 @@
+.file-picker {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: .88rem;
+  overflow-wrap: anywhere;
+}
+.file-picker > p { margin: 0; line-height: 1.5; }
+.file-picker input[hidden], .file-picker[hidden] { display: none; }
+.file-picker-tools, .attachment-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.file-picker-tools [role=status] { font-variant-numeric: tabular-nums; }
+.attachment-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.attachment-list:empty, .file-picker [role=alert]:empty, .attachment-list [role=alert]:empty { display: none; }
+.attachment-list li { border-top: 1px solid var(--line); font-size: .9rem; }
+.attachment-list li > span { flex: 1 1 110px; min-width: 0; }
+.attachment-list small { color: var(--muted); white-space: nowrap; }
+.attachment-list button {
+  min-height: 44px;
+  padding: 4px;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 800;
+}
+.attachment-list button:hover { text-decoration: underline; }
+.attachment-list [data-download-file]:disabled::before { margin-right: 6px; vertical-align: middle; }
+@media (prefers-reduced-motion: no-preference) {
+  .attachment-list .file-added { animation: ui-rise 190ms ease-out; }
+  .attachment-list button { transition: color 160ms ease, scale 110ms ease; }
+  .attachment-list button:active { scale: .94; }
+}
+.attachment-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.file-picker [role=alert], .attachment-list [role=alert] {
+  flex-basis: 100%;
+  color: var(--accent);
+  font-weight: 700;
+}

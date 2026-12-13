@@ -1,4 +1,5 @@
 .shell .main:has(.feed-page) {
+  overflow-x: clip;
   display: flex;
   flex-direction: column;
   min-height: calc(100dvh - var(--cabinet-nav-height, 0px));
@@ -8,7 +9,7 @@
 .main:has(.feed-page) > #content,
 #people-root:has(.feed-page),
 .people-page.feed-page,
-.feed-page > #feed-list:has(.feed-person) {
+.feed-page > #feed-list:has(.feed-person, .feed-loading) {
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
@@ -22,6 +23,99 @@
 
 .feed-page .feed-person {
   flex: 1 0 auto;
+}
+.feed-loading {
+  flex: 1 0 360px;
+  display: grid;
+  grid-template-rows: 1fr 24px 16px;
+  gap: 16px;
+  padding: clamp(14px, 4vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+}
+.feed-loading .ui-skeleton:nth-last-child(2) { width: 40%; }
+.feed-loading .ui-skeleton:last-child { width: 73%; }
+.feed-decisions .ui-button[aria-busy=true] { position: relative; }
+.feed-decisions .ui-button[aria-busy=true]::before {
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  animation-delay: 250ms;
+}
+
+.feed-controls [data-clear-subject] { flex: none; background: var(--accent-soft); color: var(--nav-active); }
+.feed-controls [hidden] { display: none; }
+@media (max-width: 425px) {
+  .feed-controls label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.feed-person:is([data-drag], [data-pending])::after {
+  position: absolute;
+  top: 20px;
+  padding: 8px 14px;
+  border: 2px solid currentColor;
+  border-radius: 12px;
+  background: var(--panel);
+  font-weight: 800;
+  opacity: var(--strength, 1);
+  pointer-events: none;
+}
+.feed-person:is([data-drag=like], [data-pending=like])::after {
+  content: "Нравится";
+  left: 18px;
+  color: var(--green);
+}
+.feed-person:is([data-drag=dislike], [data-pending=dislike])::after {
+  content: "Пропустить";
+  right: 18px;
+  color: var(--nav-active);
+}
+@keyframes feed-heart {
+  45% { scale: 1.35; fill: currentColor; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .feed-page .feed-person { animation: ui-rise 230ms ease-out; transition: transform 280ms cubic-bezier(.2,.85,.25,1.15); }
+  .feed-page .feed-person[data-drag] {
+    transform: translateX(clamp(-18vw, var(--drag), 18vw)) rotate(var(--tilt));
+    transition: none;
+  }
+  .feed-person[data-pending=like] { transform: translateX(14px) rotate(1deg); }
+  .feed-person[data-pending=dislike] { transform: translateX(-14px) rotate(-1deg); }
+  [data-pending=like] [data-swipe=like] svg { animation: feed-heart 250ms ease-out; }
+}
+
+.feed-person .people-card-body { grid-template-columns: minmax(0, 1fr); }
+.feed-person .people-bio {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.feed-more { padding: 3px 4px 3px 0; color: inherit; background: none; font-weight: 800; text-decoration: underline; }
+.feed-person .people-facts .card-subjects { flex: 0 0 100%; flex-wrap: nowrap; order: 1; }
+.feed-person .card-subjects dd { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.feed-person .card-subjects.is-measuring dd, .feed-person .card-subjects .feed-count { flex: none; }
+.feed-person .card-subjects .feed-count { padding: 0; overflow: visible; }
+.feed-count button { padding: 3px 7px; color: inherit; background: none; border-radius: inherit; }
+.feed-count button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.feed-full-bio { white-space: pre-wrap; line-height: 1.65; }
+.feed-all-subjects { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 7px; }
+.feed-all-subjects li { padding: 5px 10px; color: var(--leaf-ink); background: var(--leaf); border-radius: 8px; }
+@media (min-width: 701px) {
+  .tm-sheet.feed-subject-panel {
+    margin: 0;
+    width: 360px;
+    inset: auto auto var(--anchor-bottom) var(--anchor-left);
+    max-height: min(440px, 100dvh - var(--anchor-bottom) - 12px);
+  }
+  .feed-subject-panel .tm-sheet-head h2 { font-size: 1.35rem; }
+  .feed-subject-panel::backdrop { background: #0e211b30; }
 }
 
 .feed-page .feed-person::before {
