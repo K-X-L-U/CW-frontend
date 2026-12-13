@@ -1,402 +1,282 @@
 import './conversations.css';
-import { mountEventMenu } from './event-menu.js';
+import { chatTarget, notificationLink, validId } from './chat-data.js';
+import { dialogRows } from './chat-view.js';
+import { mountThread } from './chat-thread.js';
+import { mountGroupCreator } from './study-pages.js';
+import { prepareDialog } from './chat-preferences.js';
+import { visibleSummary } from './chat-visibility.js';
+import { confirmChatAction } from './chat-actions.js';
 
-const PAGE_SIZE = 50;
-const MAX_OFFSET = 10_000;
-const POLL_DELAY = 4000;
-const drafts = new Map();
-const pendingSends = new Map();
 const timestamp = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
-const shortTime = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
-const dayLabel = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long' });
-const roles = { student: 'Ученик', tutor: 'Преподаватель' };
+let nextHistoryId = 0;
 const notificationTypes = {
   message: ['✉', 'Сообщение'],
   match: ['♡', 'Взаимный мэтч'],
-  event: ['◷', 'Занятие'],
+  event: ['◷', 'Событие'],
+  homework: ['✎', 'Домашнее задание'],
   group: ['♧', 'Учебная группа'],
 };
 
-const order = (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id;
-const validId = (id) => Number.isSafeInteger(Number(id)) && Number(id) > 0;
-const initials = (name) => [...name.trim().split(/\s+/).slice(0, 2).map((part) => [...part][0])].join('').toLocaleUpperCase('ru-RU') || '•';
-
-export function mountConversations(root, page, { request, user, esc, openMatchId, onOpenMatch, onMatchChange, avatarUrl }) {
-  const accountId = user?.user_id ?? user?.id;
+export function mountConversations(root, page, options) {
+  const { request, user, esc, kind = 'match' } = options;
   const controller = new AbortController();
-  const read = (path, options) => request(path, { ...options, signal: controller.signal });
-
+  const { signal } = controller;
+  const read = (path, init) => request(path, { ...init, signal });
   const cleanup = page === 'notifications' ? mountNotifications() : mountMessages();
   return () => {
     controller.abort();
     cleanup();
   };
 
-  function avatar(match) {
-    const name = match.display_name || 'Собеседник';
-    const candidate = avatarUrl?.(match.avatar_url);
-    const image = /^(https?:\/\/|\/(?!\/))/i.test(candidate || '')
-      ? `<img src="${esc(candidate)}" alt="" loading="lazy">`
-      : '';
-    return `<span class="tm-dialog-avatar" aria-hidden="true">${esc(initials(name))}${image}</span>`;
-  }
-
   function mountMessages() {
-    let matches;
-    let active;
-    let timer;
-    let busy = false;
-    let matchMarkup;
-
-    const alive = () => !controller.signal.aborted;
-    const chatIsActive = (chat) => alive() && active === chat;
-    const schedule = (callback) => {
-      clearTimeout(timer);
-      timer = setTimeout(callback, POLL_DELAY);
-    };
-
+    const group = kind === 'group';
+    const owner = group && user.role === 'tutor';
+    const placeholder = group ? 'Выберите группу, чтобы открыть переписку.' : 'Выберите собеседника, чтобы открыть переписку.';
+    const empty = group ? owner ? 'У вас пока нет групп. Нажмите «＋», чтобы создать первую.' : 'Вы пока не состоите ни в одной группе.'
+      : 'Переписки появятся здесь после взаимного мэтча.';
     root.innerHTML = `<section class="tm-conversations" aria-label="Переписки">
       <div class="tm-conversations-panel tm-chat-layout">
         <div class="tm-chat-sidebar">
-          <h3>Собеседники</h3>
+          <div class="tm-list-title"><h3>${group ? 'Мои группы' : 'Собеседники'}</h3>
+            ${owner ? '<button type="button" class="ui-icon-button" data-new-group aria-label="Создать группу" aria-expanded="false">＋</button>' : ''}
+          </div>
+          ${owner ? '<div data-group-creator hidden></div>' : ''}
+          <div class="tm-search" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>
+            </svg>
+            <input type="search" autocomplete="off" placeholder="${group ? 'Найти группу' : 'Найти собеседника'}"
+              aria-label="${group ? 'Найти группу' : 'Найти собеседника'}">
+            <button type="button" aria-label="Очистить поиск" hidden>×</button>
+          </div>
           <div data-match-status role="status"></div>
           <div data-match-list></div>
+          <details class="tm-hidden-chats" hidden>
+            <summary>Скрытые чаты</summary>
+            <div></div>
+          </details>
         </div>
         <div class="tm-chat-main" data-chat>
-          <div class="tm-chat-placeholder">Выберите собеседника, чтобы открыть переписку.</div>
+          <div class="tm-chat-placeholder">${placeholder}</div>
         </div>
       </div>
     </section>`;
-
     const section = root.firstElementChild;
+    const sidebar = section.querySelector('.tm-chat-sidebar');
     const panel = section.querySelector('[data-chat]');
-    const matchList = section.querySelector('[data-match-list]');
-    const matchStatus = section.querySelector('[data-match-status]');
+    const list = section.querySelector('[data-match-list]');
+    const hiddenChats = section.querySelector('.tm-hidden-chats');
+    const hiddenList = hiddenChats.querySelector('div');
+    const status = section.querySelector('[data-match-status]');
+    const search = section.querySelector('.tm-search');
+    const input = search.querySelector('input');
+    const clear = search.querySelector('button');
+    const mobile = window.matchMedia('(max-width: 700px)');
+    const onDialogChange = options.onDialogChange ?? options.onMatchChange;
+    let desiredId = group ? options.openGroupId : options.openMatchId;
+    let items;
+    let active;
+    let markup;
+    let hiddenMarkup;
+    let revision = 0;
+    let loading = false;
+    let queued = false;
+    let timer;
+    let scroll;
 
-    function drawMatches() {
-      if (!matches) return;
-      const focused = document.activeElement?.dataset.matchId;
-      const markup = matches.map((match) => {
-        const name = match.display_name || 'Собеседник';
-        const selected = active?.id === match.id;
-        const preview = match.last_message || roles[match.role] || 'Можно начать переписку';
-        const unread = selected ? 0 : match.unread_count;
-        return `<button class="tm-match" type="button" data-match-id="${match.id}" ${selected ? 'aria-current="true"' : ''}>
-          ${avatar(match)}
-          <span class="tm-match-copy"><strong>${esc(name)}</strong><small>${esc(preview)}</small></span>
-          <span class="tm-match-meta">
-            ${match.last_message_at ? `<time datetime="${esc(match.last_message_at)}" title="${timestamp.format(new Date(match.last_message_at))}">${shortTime.format(new Date(match.last_message_at))}</time>` : ''}
-            ${unread ? `<span class="tm-unread" aria-label="Непрочитанных сообщений: ${unread}">${Math.min(unread, 99)}${unread > 99 ? '+' : ''}</span>` : ''}
-          </span>
-        </button>`;
-      }).join('');
-      if (matchMarkup === markup) return;
-      matchMarkup = markup;
-      matchList.innerHTML = markup || '<p class="tm-conversations-state">Переписки появятся здесь после взаимного мэтча.</p>';
-      if (validId(focused)) matchList.querySelector(`[data-match-id="${focused}"]`)?.focus({ preventScroll: true });
-    }
-
-    async function refreshMatches() {
-      if (busy || !alive()) return;
-      busy = true;
-      if (!matches) matchStatus.textContent = 'Загружаем переписки…';
-      try {
-        const response = await read('/api/matches');
-        if (!alive()) return;
-        matches = response;
-        matchStatus.textContent = '';
-        if (validId(openMatchId)) {
-          const match = matches.find(({ id }) => id === Number(openMatchId));
-          openMatchId = undefined;
-          if (match) openChat(match, false);
-          else {
-            onMatchChange?.(null);
-            matchStatus.textContent = 'Эта переписка недоступна.';
-          }
-        }
-        drawMatches();
-      } catch {
-        if (alive()) matchStatus.innerHTML = '<div class="tm-conversations-state">Не удалось обновить переписки. <button class="tm-text-button" data-retry-matches type="button">Повторить</button></div>';
-      } finally {
-        busy = false;
-        if (alive() && !active) schedule(refreshMatches);
+    function draw() {
+      if (!items) return;
+      const focus = list.contains(document.activeElement) && document.activeElement?.dataset;
+      const focused = Number(focus?.matchId || focus?.groupChoice);
+      const summaries = items.map(visibleSummary);
+      const visible = summaries.filter(row => !row.chat_view?.hidden);
+      const hidden = summaries.filter(row => row.chat_view?.hidden);
+      hiddenChats.hidden = !hidden.length;
+      const recovery = hidden.map(row => `<button type="button" class="tm-text-button" data-restore-chat="${row.id}">
+        <span>${esc(row.name || row.display_name || 'Собеседник')}</span>Восстановить переписку</button>`).join('');
+      if (hiddenMarkup !== recovery) {
+        hiddenMarkup = recovery;
+        hiddenList.innerHTML = recovery;
       }
+      search.hidden = !visible.length && !input.value;
+      clear.hidden = !input.value;
+      const query = input.value.trim().toLocaleLowerCase('ru');
+      const results = query ? visible.filter(row =>
+        String(row.name || row.display_name || 'Собеседник').toLocaleLowerCase('ru').includes(query)) : visible;
+      const html = results.length ? dialogRows(results, active, { ...options, kind })
+        : `<p class="tm-conversations-state" role="status">${visible.length ? 'Ничего не найдено. Измените запрос.'
+          : hidden.length ? 'Все чаты скрыты. Их можно восстановить ниже.' : empty}</p>`;
+      if (markup === html) return;
+      markup = html;
+      list.innerHTML = html;
+      if (validId(focused)) focusRow(focused);
     }
 
-    function closeChat() {
-      const previous = active;
-      clearTimeout(timer);
-      previous.controller.abort();
-      active = undefined;
-      onMatchChange?.(null);
+    function focusRow(id) {
+      const row = list.querySelector(`[data-${group ? 'group-choice' : 'match-id'}="${id}"]`);
+      row?.focus({ preventScroll: true });
+    }
+
+    function closeChat({ back = true, revoked = false } = {}) {
+      if (!active) return;
+      const { session, historyKey, target } = active;
+      active = null;
+      if (back && historyKey && history.state?.tmDialog === historyKey && !history.state.tmSheet) history.back();
+      session.abort();
+      onDialogChange?.(null);
       section.classList.remove('has-chat');
-      panel.innerHTML = '<div class="tm-chat-placeholder">Выберите собеседника, чтобы открыть переписку.</div>';
-      drawMatches();
-      matchList.querySelector(`[data-match-id="${previous.id}"]`)?.focus({ preventScroll: true });
-      void refreshMatches();
+      panel.innerHTML = `<div class="tm-chat-placeholder">${placeholder}</div>`;
+      if (revoked) {
+        items = items.filter(({ id }) => id !== target.id);
+        status.textContent = 'Доступ к переписке закрыт.';
+      }
+      draw();
+      if (!revoked) focusRow(target.id);
+      if (scroll) {
+        sidebar.scrollTop = scroll.sidebar;
+        window.scrollTo(0, scroll.page);
+      }
     }
 
-    function openChat(match, moveFocus = true) {
-      if (active?.id === match.id) return;
-      clearTimeout(timer);
-      active?.controller.abort();
-      const chat = {
-        id: match.id,
-        name: match.display_name || 'Собеседник',
-        controller: new AbortController(),
-        draftKey: JSON.stringify([accountId, match.id]),
-        messages: new Map(),
-        loaded: false,
-        hasOlder: false,
-        loading: false,
-        markedThrough: undefined,
-        syncedThrough: undefined,
-      };
-      active = chat;
-      onMatchChange?.(chat.id);
+    function openChat(row) {
+      if (active?.target.id === row.id) return;
+      active?.session.abort();
+      const session = new AbortController();
+      const target = chatTarget(kind, row, user);
+      const historyKey = mobile.matches ? `tm-chat-${++nextHistoryId}` : null;
+      scroll = { sidebar: sidebar.scrollTop, page: window.scrollY };
+      if (historyKey) history.pushState({ ...history.state, tmDialog: historyKey }, '');
       section.classList.add('has-chat');
-      panel.innerHTML = `<header class="tm-chat-header">
-        <button class="tm-text-button tm-chat-back" type="button" data-close-chat aria-label="К списку переписок">← <span>Назад</span></button>
-        ${avatar(match)}
-        <div class="tm-chat-person"><h3 tabindex="-1">${esc(chat.name)}</h3><span>${esc(roles[match.role] || 'Собеседник')}</span></div>
-        <div data-chat-event-menu></div>
-      </header>
-      <div class="tm-chat-history" tabindex="0" role="region" aria-label="История сообщений">
-        <div class="tm-chat-tools">
-          <button type="button" class="tm-text-button" data-older hidden>Загрузить предыдущие</button>
-          <button type="button" class="tm-text-button" data-retry-chat hidden>Повторить</button>
-          <div data-chat-status role="status">Загружаем сообщения…</div>
-        </div>
-        <ol class="tm-chat-messages"></ol>
-      </div>
-      <form class="tm-chat-composer">
-        <label for="tm-chat-input">Сообщение</label>
-        <div class="tm-chat-fields"><textarea id="tm-chat-input" rows="2" placeholder="Напишите сообщение"></textarea>
-        <button type="submit" class="ui-button ui-button-primary">Отправить</button></div>
-        <div data-send-status role="status"></div>
-      </form>`;
-
-      const { signal } = chat.controller;
-      mountEventMenu(panel.querySelector('[data-chat-event-menu]'), {
-        request,
-        esc,
-        target: { kind: 'match', id: chat.id, name: chat.name, actorId: accountId, canCreate: validId(accountId) },
-        signal,
-      });
-
-      chat.history = panel.querySelector('.tm-chat-history');
-      chat.list = panel.querySelector('.tm-chat-messages');
-      chat.status = panel.querySelector('[data-chat-status]');
-      chat.older = panel.querySelector('[data-older]');
-      chat.retry = panel.querySelector('[data-retry-chat]');
-      chat.form = panel.querySelector('form');
-      chat.input = chat.form.querySelector('textarea');
-      chat.submit = chat.form.querySelector('[type=submit]');
-      chat.sendStatus = chat.form.querySelector('[data-send-status]');
-      chat.input.value = drafts.get(chat.draftKey) || '';
-      chat.input.addEventListener('input', () => {
-        if (chat.input.value) drafts.set(chat.draftKey, chat.input.value);
-        else drafts.delete(chat.draftKey);
-        chat.sendStatus.textContent = '';
-        syncComposer(chat);
-      }, { signal });
-      chat.form.addEventListener('submit', (event) => {
-        event.preventDefault();
-        void send(chat);
-      }, { signal });
-      const pending = pendingSends.get(chat.draftKey);
-      if (pending) {
-        pending.then(() => {
-          if (!chatIsActive(chat)) return;
-          chat.input.value = drafts.get(chat.draftKey) || '';
-          syncComposer(chat);
-          void refreshChat(chat);
-        }, () => {
-          if (!chatIsActive(chat)) return;
-          syncComposer(chat);
-          chat.sendStatus.textContent = 'Не удалось отправить сообщение. Черновик сохранён.';
-        });
-      }
-      syncComposer(chat);
-      drawMatches();
-      if (moveFocus) panel.querySelector('h3').focus({ preventScroll: true });
-      void refreshChat(chat);
-    }
-
-    const pageOf = (chat, offset = 0) => request(`/api/chats/${chat.id}/messages?limit=${PAGE_SIZE}&offset=${offset}`, { signal: chat.controller.signal });
-
-    function syncComposer(chat) {
-      const sending = pendingSends.has(chat.draftKey);
-      chat.submit.disabled = sending || !chat.input.value.trim() || Array.from(chat.input.value.trim()).length > 4000 || chat.input.value.includes('\0');
-      chat.input.readOnly = sending;
-      chat.submit.textContent = sending ? 'Отправляем…' : 'Отправить';
-      chat.input.setCustomValidity(chat.input.value.includes('\0') ? 'Удалите нулевой символ из сообщения.' : '');
-      if (Array.from(chat.input.value.trim()).length > 4000) chat.sendStatus.textContent = 'Сообщение должно содержать до 4000 символов.';
-    }
-
-    function renderHistory(chat, scroll) {
-      let previousDay;
-      chat.list.innerHTML = [...chat.messages.values()].sort(order).map((message) => {
-        const date = new Date(message.created_at);
-        const day = dayLabel.format(date);
-        const divider = day === previousDay ? '' : `<div class="tm-chat-date">${day}</div>`;
-        previousDay = day;
-        const mine = message.sender_id === accountId;
-        return `<li>${divider}<div class="tm-chat-bubble ${mine ? 'is-mine' : ''}">
-          <div class="tm-chat-byline"><strong>${esc(mine ? 'Вы' : chat.name)}</strong>
-          <time datetime="${esc(message.created_at)}" title="${timestamp.format(date)}">${shortTime.format(date)}</time></div>
-          <p>${esc(message.text)}</p>
-        </div></li>`;
-      }).join('');
-      if (scroll === 'end') chat.history.scrollTop = chat.history.scrollHeight;
-      if (typeof scroll === 'number') chat.history.scrollTop = chat.history.scrollHeight - scroll;
-    }
-
-    async function refreshChat(chat, older = false) {
-      if (!chatIsActive(chat) || chat.loading) return;
-      clearTimeout(timer);
-      chat.loading = true;
-      chat.older.disabled = true;
-      chat.retry.disabled = true;
-      if (older) chat.status.textContent = 'Загружаем предыдущие сообщения…';
-
-      try {
-        let offset = 0;
-        let batch = await pageOf(chat);
-        const newest = batch.at(-1)?.id;
-        const incoming = [...batch];
-        // New arrivals can shift offset pages forward. Bridge the freshly
-        // fetched page to the last observed head before merging it.
-        const needsBridge = () => chat.syncedThrough && !batch.some(({ id }) => id === chat.syncedThrough);
-        while (chatIsActive(chat) && offset < MAX_OFFSET && batch.length === PAGE_SIZE && needsBridge()) {
-          offset += PAGE_SIZE;
-          batch = await pageOf(chat, offset);
-          incoming.push(...batch);
-        }
-        if (!chatIsActive(chat)) return;
-        const scroll = chat.history.scrollHeight - chat.history.scrollTop;
-        const atEnd = scroll - chat.history.clientHeight < 60;
-        const resetRange = offset === MAX_OFFSET && needsBridge();
-        const nextMessages = resetRange ? new Map() : new Map(chat.messages);
-        for (const message of incoming) nextMessages.set(message.id, message);
-        let hasOlder = !resetRange && batch.length === PAGE_SIZE && (!chat.loaded || chat.hasOlder);
-        if (older && hasOlder) {
-          const oldest = [...nextMessages.values()].sort(order)[0];
-          const olderOffset = Math.min(nextMessages.size - 1, MAX_OFFSET);
-          const previous = await pageOf(chat, olderOffset);
-          if (!chatIsActive(chat)) return;
-          const boundary = previous.findIndex(({ id }) => id === oldest.id);
-          // Keep the loaded range contiguous if new arrivals shifted this page.
-          if (boundary < 0) throw new Error('Граница истории изменилась');
-          for (const message of previous.slice(0, boundary)) nextMessages.set(message.id, message);
-          hasOlder = olderOffset < MAX_OFFSET && previous.length === PAGE_SIZE;
-        }
-        hasOlder = hasOlder && nextMessages.size < MAX_OFFSET + PAGE_SIZE;
-        const changed = resetRange || nextMessages.size !== chat.messages.size;
-        chat.messages = nextMessages;
-        chat.hasOlder = hasOlder;
-        chat.syncedThrough = newest;
-        if (changed) renderHistory(chat, older && !resetRange ? scroll : !chat.loaded || atEnd || resetRange ? 'end' : undefined);
-        chat.loaded = true;
-        chat.older.hidden = !chat.hasOlder;
-        chat.retry.hidden = true;
-        chat.status.textContent = chat.messages.size ? '' : 'Здесь пока нет сообщений. Напишите первым.';
-        const latestOther = [...incoming].sort(order).findLast((message) => message.sender_id !== accountId);
-        if (latestOther && chat.markedThrough !== latestOther.id && document.visibilityState !== 'hidden') {
-          await request(`/api/chats/${chat.id}/read`, { method: 'PATCH', signal: chat.controller.signal });
-          if (chatIsActive(chat)) chat.markedThrough = latestOther.id;
-        }
-      } catch {
-        if (!chatIsActive(chat)) return;
-        chat.retryOlder = older;
-        chat.status.textContent = older ? 'Не удалось загрузить предыдущие сообщения.' : 'Не удалось обновить переписку.';
-        chat.retry.hidden = false;
-      } finally {
-        chat.loading = false;
-        if (chatIsActive(chat)) {
-          chat.older.disabled = false;
-          chat.retry.disabled = false;
-          if (chat.refreshAfterSend) {
-            chat.refreshAfterSend = false;
-            void refreshChat(chat);
-          } else schedule(poll);
-        }
-      }
-
-      function poll() {
-        if (document.visibilityState === 'hidden') {
-          schedule(poll);
-          return;
-        }
-        void refreshChat(chat);
-        void refreshMatches();
-      }
-    }
-
-    async function send(chat) {
-      syncComposer(chat);
-      if (chat.submit.disabled) return;
-      const rawDraft = chat.input.value;
-      const write = request(`/api/chats/${chat.id}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({ text: rawDraft.trim() }),
-      }).then((message) => {
-        if (drafts.get(chat.draftKey) === rawDraft) drafts.delete(chat.draftKey);
-        return message;
-      }).finally(() => pendingSends.delete(chat.draftKey));
-      pendingSends.set(chat.draftKey, write);
-      syncComposer(chat);
-      chat.sendStatus.textContent = '';
-
-      try {
-        const message = await write;
-        if (!chatIsActive(chat)) return;
-        chat.input.value = drafts.get(chat.draftKey) || '';
-        // Let the first read establish the history range before appending.
-        if (chat.loading) chat.refreshAfterSend = true;
-        else {
-          if (chat.loaded) {
-            chat.messages.set(message.id, message);
-            renderHistory(chat, 'end');
+      const thread = mountThread(panel, {
+        ...options, row, target, signal: session.signal,
+        onListChange(data) {
+          if (data) {
+            revision++;
+            items = items.map((item) => item.id === target.id ? { ...item, ...data } : item);
+            if (data.chat_view?.hidden) {
+              closeChat();
+              if (!hiddenChats.hidden) hiddenChats.querySelector('summary').focus();
+            } else draw();
           }
-          void refreshChat(chat);
+          void refresh();
+        },
+        onRevoked: () => closeChat({ revoked: true }),
+      });
+      active = { ...thread, session, historyKey };
+      onDialogChange?.(target.id);
+      draw();
+      if (mobile.matches) window.scrollTo(0, 0);
+      panel.querySelector('[data-open-info]').focus({ preventScroll: true });
+    }
+
+    async function refresh(nextId) {
+      if (signal.aborted) return;
+      if (loading) {
+        queued = true;
+        if (validId(nextId)) desiredId = nextId;
+        return;
+      }
+      clearTimeout(timer);
+      if (validId(nextId)) desiredId = nextId;
+      if (document.visibilityState === 'hidden') return;
+      loading = true;
+      const version = revision;
+      if (!items) status.innerHTML = `<div class="tm-list-loading">Загружаем переписки…
+        <span class="ui-skeleton"></span><span class="ui-skeleton"></span><span class="ui-skeleton"></span>
+      </div>`;
+      try {
+        const response = await read(group ? '/api/groups' : '/api/matches');
+        if (signal.aborted || version !== revision || (queued && desiredId)) return;
+        if (!Array.isArray(response) || response.some((row) => !validId(row?.id))) throw new Error('Неверный список переписок.');
+        const accessible = owner ? response.filter(({ tutor_id }) => tutor_id === user.user_id) : response;
+        items = accessible.map(row => prepareDialog(row, options));
+        status.textContent = '';
+        if (active) {
+          const row = items.find(({ id }) => id === active.target.id);
+          if (!row || (group && row.tutor_id !== active.target.ownerId)) closeChat({ revoked: true });
+          else if (visibleSummary(row).chat_view?.hidden) closeChat();
+          else active.update(row);
         }
-        void refreshMatches();
-      } catch {
-        if (chatIsActive(chat)) chat.sendStatus.textContent = 'Не удалось отправить сообщение. Черновик сохранён.';
+        draw();
+        if (validId(desiredId)) {
+          const row = items.find(({ id }) => id === desiredId);
+          desiredId = null;
+          if (row && visibleSummary(row).chat_view?.hidden) {
+            hiddenChats.open = true;
+            hiddenList.querySelector(`[data-restore-chat="${row.id}"]`)?.focus();
+            onDialogChange?.(null);
+          } else if (row) openChat(row);
+          else {
+            onDialogChange?.(null);
+            status.textContent = 'Эта переписка недоступна.';
+          }
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        if ([401, 403].includes(error.status)) {
+          items = [];
+          closeChat({ revoked: true });
+          draw();
+        }
+        status.innerHTML = '<div class="tm-conversations-state">Не удалось обновить переписки. <button class="tm-text-button" data-retry-matches type="button">Повторить</button></div>';
       } finally {
-        if (chatIsActive(chat)) syncComposer(chat);
+        loading = false;
+        if (!signal.aborted) {
+          if (queued) {
+            queued = false;
+            void refresh();
+          } else timer = setTimeout(() => refresh(), 4000);
+        }
       }
     }
 
-    function click(event) {
+    if (owner) mountGroupCreator(sidebar, { request, signal, onCreate: refresh });
+    input.addEventListener('input', draw, { signal });
+    input.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.isComposing || !input.value) return;
+      event.preventDefault();
+      clear.click();
+    }, { signal });
+    clear.addEventListener('click', () => {
+      input.value = '';
+      draw();
+      input.focus();
+    }, { signal });
+    section.addEventListener('click', (event) => {
       const button = event.target.closest('button');
       if (!button) return;
-      if (button.hasAttribute('data-retry-matches')) void refreshMatches();
-      if (button.hasAttribute('data-close-chat') && active) closeChat();
-      if (button.hasAttribute('data-older') && active) void refreshChat(active, true);
-      if (button.hasAttribute('data-retry-chat') && active) void refreshChat(active, active.retryOlder);
-      if (button.dataset.matchId) {
-        const match = matches?.find(({ id }) => id === Number(button.dataset.matchId));
-        if (match) openChat(match);
+      if (button.hasAttribute('data-retry-matches')) void refresh();
+      if (button.hasAttribute('data-close-chat')) closeChat();
+      if (button.hasAttribute('data-restore-chat')) {
+        const row = items?.find(item => item.id === Number(button.dataset.restoreChat));
+        if (!row) return;
+        const target = chatTarget(kind, row, user);
+        confirmChatAction('restore', null, { ...options, target, signal }, () => {
+          revision++;
+          items = items.map(item => item.id === target.id ? { ...item, chat_view: null } : item);
+          draw();
+          focusRow(target.id);
+          void refresh();
+        });
+        return;
       }
-    }
-
-    function visibility() {
-      if (document.visibilityState !== 'visible') return;
-      if (active) void refreshChat(active);
-      void refreshMatches();
-    }
-
-    section.addEventListener('click', click, { signal: controller.signal });
-    document.addEventListener('visibilitychange', visibility, { signal: controller.signal });
+      const choice = Number(button.dataset.matchId || button.dataset.groupChoice);
+      if (!validId(choice)) return;
+      const row = items?.find(({ id }) => id === choice);
+      if (row) openChat(row);
+    }, { signal });
+    window.addEventListener('popstate', (event) => {
+      if (active?.historyKey && event.state?.tmDialog !== active.historyKey) closeChat({ back: false });
+    }, { signal });
+    window.addEventListener('online', () => refresh(), { signal });
+    document.addEventListener('visibilitychange', () => refresh(), { signal });
     section.addEventListener('error', (event) => {
       if (event.target instanceof HTMLImageElement) event.target.remove();
-    }, { capture: true, signal: controller.signal });
-    void refreshMatches();
+    }, { capture: true, signal });
+    void refresh();
     return () => {
       clearTimeout(timer);
-      active?.controller.abort();
+      active?.session.abort();
     };
   }
 
@@ -432,8 +312,8 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
       const focusItem = focused?.closest('[data-notification-id]')?.dataset.notificationId;
       const focusAction = focused?.dataset.notificationAction;
       const markup = items.map((item) => {
-        const [icon, label] = notificationTypes[item.type] || ['•', 'Обновление'];
-        const link = onOpenMatch && item.entity_type === 'match' && validId(item.entity_id);
+        const [icon, label] = Object.hasOwn(notificationTypes, item.type) ? notificationTypes[item.type] : ['•', 'Обновление'];
+        const link = notificationLink(item, options);
         return `<li class="tm-notification ${item.is_read ? '' : 'is-unread'}" data-notification-id="${item.id}">
           <span class="tm-notification-icon" aria-hidden="true">${icon}</span>
           <div class="tm-notification-copy">
@@ -442,7 +322,7 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
             ${item.body ? `<p>${esc(item.body)}</p>` : ''}
             <div class="tm-notification-actions">
               ${item.is_read ? '<span>Прочитано</span>' : '<button type="button" class="tm-text-button" data-notification-action="read">Отметить прочитанным</button>'}
-              ${link ? '<button type="button" class="tm-text-button" data-notification-action="open">Открыть переписку</button>' : ''}
+              ${link ? `<button type="button" class="tm-text-button" data-notification-action="open">${link.label}</button>` : ''}
             </div>
           </div>
           ${item.is_read ? '' : '<span class="tm-notification-dot" role="img" aria-label="Непрочитанное уведомление"></span>'}
@@ -451,7 +331,7 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
       if (notificationMarkup === markup) return;
       notificationMarkup = markup;
       list.innerHTML = markup;
-      if (validId(focusItem)) {
+      if (validId(Number(focusItem))) {
         const row = list.querySelector(`[data-notification-id="${focusItem}"]`);
         const button = row?.querySelector(`[data-notification-action="${focusAction}"]`) || row?.querySelector('button');
         if (button) button.focus({ preventScroll: true });
@@ -483,12 +363,16 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
           }
           paint();
           if (after) {
+            status.textContent = '';
             after();
             return;
           }
         }
         const data = await read('/api/notifications');
         if (controller.signal.aborted) return;
+        if (!Array.isArray(data) || data.some((item) => !validId(item?.id) || !Number.isFinite(Date.parse(item.created_at)))) {
+          throw new Error('Неверный формат уведомлений.');
+        }
         items = data;
         paint();
         status.textContent = items.length ? '' : 'Новых уведомлений пока нет.';
@@ -527,7 +411,13 @@ export function mountConversations(root, page, { request, user, esc, openMatchId
       if (!action) return;
       const item = items.find(({ id }) => id === Number(button.closest('[data-notification-id]').dataset.notificationId));
       if (!item) return;
-      const after = action === 'open' ? () => onOpenMatch(item.entity_id) : undefined;
+      const link = action === 'open' && notificationLink(item, options);
+      const after = link ? () => {
+        if (item.entity_type === 'event') {
+          const trigger = list.querySelector(`[data-notification-id="${item.id}"] [data-notification-action="open"]`);
+          link.open(item.entity_id, trigger);
+        } else link.open(item.entity_id);
+      } : undefined;
       if (item.is_read) after?.();
       else void refresh({ path: `/api/notifications/${item.id}/read`, method: 'PATCH', id: item.id }, after);
     }, { signal: controller.signal });

@@ -1,6 +1,8 @@
 import { icon } from './interface.js';
 import { cropAvatar } from './avatar-crop.js';
-import { profilePayload, safePhoto } from './people-data.js';
+import { cardSubjects, profilePayload, safePhoto } from './people-data.js';
+import { mountFeedDetails } from './feed-details.js';
+import { finishSwipe, mountFeedGesture } from './feed-gesture.js';
 import './people.css';
 import './feed-layout.css';
 
@@ -10,6 +12,10 @@ const money = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 const MAX_IMAGE = 5 * 1024 * 1024;
 const allowedImages = ['image/jpeg', 'image/png', 'image/webp'];
 const loading = '<p class="people-state" role="status">Загружаем…</p>';
+const feedLoading = `<div class="feed-loading" role="status">
+  <span class="people-visually-hidden">Загружаем анкеты…</span>
+  <span class="ui-skeleton"></span><span class="ui-skeleton"></span><span class="ui-skeleton"></span>
+</div>`;
 const pencil = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6 4 4M4 20l4.4-1L20 7.4 16.6 4 5 15.6 4 20Z"/></svg>';
 
 function getProfile(call) {
@@ -42,19 +48,19 @@ function bindPortrait(root, onError = () => {}) {
   });
 }
 
-function facts(profile, catalog, esc) {
-  const subjects = profile.subjects || [];
+function facts(profile, catalog, esc, feed, filter) {
+  const subjects = cardSubjects(profile, feed, filter);
   return `<dl class="people-facts">
     <div><dt>Уровень</dt><dd>${esc(levels[profile.education_level] || 'Не указан')}</dd></div>
     <div><dt>Часов в неделю</dt><dd>${profile.hours_per_week == null ? 'Не указано' : `${esc(profile.hours_per_week)} ч/нед`}</dd></div>
-    <div><dt>Предметы</dt>
-      ${subjects.length ? subjects.map((slug) => `<dd>${esc(catalog.get(slug) || slug)}</dd>`).join('') : '<dd>Предметы не указаны</dd>'}
+    <div class="card-subjects"><dt>Предметы</dt>
+      ${subjects.length ? subjects.map((slug) => `<dd>${esc(catalog.get(slug) || slug)}</dd>`).join('') : `<dd>${feed ? 'Нет общих предметов' : 'Предметы не указаны'}</dd>`}
     </div>
     ${profile.price_per_hour != null ? `<div><dt>Стоимость</dt><dd>${money.format(profile.price_per_hour)} ₽/ч</dd></div>` : ''}
   </dl>`;
 }
 
-function profileCard({ profile, role, catalog, esc, api, actions, feed = false }) {
+function profileCard({ profile, role, catalog, esc, api, actions, feed = false, filter }) {
   const name = profile?.display_name?.trim() || (feed ? roleName(role) : profile ? 'Моя анкета' : 'Заполните анкету');
   const description = profile
     ? profile.bio?.trim() || 'Описание пока не добавлено.'
@@ -66,8 +72,9 @@ function profileCard({ profile, role, catalog, esc, api, actions, feed = false }
         <p class="people-role">${roleName(role)}</p>
         <h2 tabindex="-1">${esc(name)}</h2>
         <p class="people-bio">${esc(description)}</p>
+        ${feed ? '<button class="feed-more" type="button" hidden>ещё</button>' : ''}
       </header>
-      ${profile ? facts(profile, catalog, esc) : ''}
+      ${profile ? facts(profile, catalog, esc, feed, filter) : ''}
       ${actions}
     </div>
   </article>`;
@@ -93,17 +100,19 @@ function mountFeed(context) {
     <div class="feed-toolbar">
       <section class="feed-controls" aria-label="Фильтр ленты">
         <label for="feed-subject">Предмет</label><select id="feed-subject" disabled><option value="">Все предметы</option></select>
+        <button type="button" class="ui-icon-button" data-clear-subject hidden aria-label="Сбросить предмет" title="Все предметы">${icon('close')}</button>
       </section>
       <details class="feed-own-profile" hidden>
         <summary>Моя анкета</summary>
         <div data-feed-profile></div>
       </details>
     </div>
-    <div id="feed-list">${loading}</div>
+    <div id="feed-list"></div>
     <p class="people-feedback" role="status"></p>
     <dialog class="account-editor" aria-labelledby="profile-editor-title"></dialog>
   </div>`;
   const select = root.querySelector('#feed-subject');
+  const clear = root.querySelector('[data-clear-subject]');
   const list = root.querySelector('#feed-list');
   const notice = root.querySelector('.people-feedback');
   const quick = root.querySelector('.feed-own-profile');
@@ -111,6 +120,7 @@ function mountFeed(context) {
   let ownProfile;
   let catalog = new Map();
   let queue = [];
+  let details;
   let version = 0;
   let ready = false;
   let busy = false;
@@ -142,6 +152,7 @@ function mountFeed(context) {
   });
 
   function draw(focus = false) {
+    details?.abort();
     const profile = queue[0];
     if (!profile) {
       list.innerHTML = `<div class="people-state"><h2>Подходящих анкет пока нет</h2>
@@ -151,7 +162,7 @@ function mountFeed(context) {
       return;
     }
     list.innerHTML = profileCard({
-      profile, role: profile.role, catalog, esc, api, feed: true,
+      profile, role: profile.role, catalog, esc, api, feed: true, filter: select.value,
       actions: `<div class="feed-decisions">
         <button type="button" class="ui-button ui-button-outline" data-swipe="dislike" aria-label="Пропустить" title="Пропустить">${icon('close')}</button>
         <button type="button" class="ui-button ui-button-primary" data-swipe="like" aria-label="Нравится" title="Нравится">
@@ -161,21 +172,9 @@ function mountFeed(context) {
     });
     bindPortrait(list);
     const card = list.querySelector('[data-card]');
-    let start;
-    card.addEventListener('pointerdown', (event) => {
-      if (busy || !event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
-      if (event.pointerType === 'mouse' && event.target.closest('.people-card-body')) return;
-      start = { id: event.pointerId, x: event.clientX, y: event.clientY };
-      card.setPointerCapture(event.pointerId);
-    });
-    card.addEventListener('lostpointercapture', () => { start = undefined; });
-    card.addEventListener('pointerup', (event) => {
-      if (start?.id !== event.pointerId) return;
-      const x = event.clientX - start.x;
-      const y = event.clientY - start.y;
-      start = undefined;
-      if (Math.abs(x) > 65 && Math.abs(x) > Math.abs(y) * 1.15) swipe(x > 0 ? 'like' : 'dislike');
-    });
+    details = new AbortController();
+    mountFeedDetails(card, details.signal);
+    mountFeedGesture(card, details.signal, swipe);
     if (focus) {
       if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: 'start' });
       card.querySelector('h2').focus({ preventScroll: true });
@@ -184,8 +183,10 @@ function mountFeed(context) {
 
   async function load(focus = false) {
     if (busy) return;
+    clear.hidden = !select.value;
+    details?.abort();
     const current = ++version;
-    list.innerHTML = loading;
+    list.innerHTML = feedLoading;
     notice.textContent = '';
     try {
       if (!ready) {
@@ -220,37 +221,51 @@ function mountFeed(context) {
 
   async function swipe(action) {
     const profile = queue[0];
-    if (busy || !profile || !list.querySelector('[data-card]')) return;
+    const card = list.querySelector('[data-card]');
+    if (busy || !profile || !card || !['like', 'dislike'].includes(action)) return;
     busy = true;
+    card.dataset.pending = action;
+    card.querySelector(`[data-swipe="${action}"]`).setAttribute('aria-busy', 'true');
+    clear.disabled = true;
     select.disabled = true;
     quickPanel.querySelector('button').disabled = true;
     list.querySelectorAll('[data-swipe]').forEach((button) => { button.disabled = true; });
     notice.textContent = '';
+    let result;
     try {
-      const result = await call('/api/swipes', { method: 'POST', body: JSON.stringify({ target_id: profile.user_id, action }) });
-      if (!active()) return;
-      queue.shift();
-      if (result.matched && result.match_id != null) {
-        onMatch(result.match_id);
-        return;
-      }
-      busy = false;
-      select.disabled = false;
-      quickPanel.querySelector('button').disabled = false;
-      if (queue.length) draw(true);
-      else load(true);
+      result = await call('/api/swipes', { method: 'POST', body: JSON.stringify({ target_id: profile.user_id, action }) });
     } catch (error) {
       if (!active()) return;
       busy = false;
       select.disabled = false;
+      clear.disabled = false;
       quickPanel.querySelector('button').disabled = false;
-      draw();
+      delete card.dataset.pending;
+      card.querySelector('[aria-busy=true]')?.removeAttribute('aria-busy');
+      card.querySelectorAll('[data-swipe]').forEach(button => { button.disabled = false; });
       notice.textContent = error.message + ' Повторите действие.';
-      list.querySelector(`[data-swipe="${action}"]`)?.focus();
+      card.querySelector(`[data-swipe="${action}"]`).focus();
+      return;
     }
+    if (!active()) return;
+    queue.shift();
+    await finishSwipe(card, action);
+    if (!active()) return;
+    if (result?.matched && result.match_id != null) return onMatch(result.match_id);
+    busy = false;
+    select.disabled = false;
+    clear.disabled = false;
+    quickPanel.querySelector('button').disabled = false;
+    if (queue.length) draw(true);
+    else load(true);
   }
 
   select.addEventListener('change', () => load(), { signal });
+  clear.addEventListener('click', () => {
+    select.value = '';
+    select.focus();
+    void load();
+  }, { signal });
   root.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (button?.dataset.swipe) swipe(button.dataset.swipe);
@@ -258,7 +273,7 @@ function mountFeed(context) {
     if (button?.dataset.action === 'profile' && !busy) editor.open(button);
   }, { signal });
   load();
-  return editor.dispose;
+  return () => { details?.abort(); editor.dispose(); };
 }
 
 function settingsRow(title, description, action, label) {

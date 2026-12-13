@@ -1,9 +1,8 @@
-import { openContextEvents } from './context-events.js';
 import './event-menu.css';
 
 let menuCount = 0;
 
-export function mountEventMenu(host, { request, esc, target, signal }) {
+export function mountEventMenu(host, { target, signal, onInfo, onEvents, onCreateEvent, onChatAction, canRestore, hasHistory }) {
   const controller = new AbortController();
   const lifetime = controller.signal;
   const ownerDocument = host.ownerDocument;
@@ -11,22 +10,28 @@ export function mountEventMenu(host, { request, esc, target, signal }) {
 
   const menuId = `tm-event-menu-${++menuCount}`;
   host.classList.add('tm-event-menu');
-  host.innerHTML = `<button class="tm-event-menu-trigger" type="button" aria-label="Действия с событиями" aria-haspopup="menu" aria-expanded="false" aria-controls="${menuId}">
+  host.innerHTML = `<button class="tm-event-menu-trigger" type="button" aria-label="Действия в диалоге" aria-haspopup="menu" aria-expanded="false" aria-controls="${menuId}">
     <span aria-hidden="true">⋯</span>
   </button>
-  <div class="tm-event-menu-options" id="${menuId}" role="menu" aria-label="Действия с событиями" hidden>
+  <div class="tm-event-menu-options" id="${menuId}" role="menu" aria-label="Действия в диалоге" hidden>
+    <button type="button" role="menuitem" tabindex="-1" data-event-view="info">${target.kind === 'match' ? 'Профиль собеседника' : 'Информация о группе'}</button>
     ${target.canCreate ? '<button type="button" role="menuitem" tabindex="-1" data-event-view="create">Новое событие</button>' : ''}
-    <button type="button" role="menuitem" tabindex="-1" data-event-view="schedule">${target.kind === 'match' ? 'События чата' : 'Расписание'}</button>
+    <button type="button" role="menuitem" tabindex="-1" data-event-view="schedule">События</button>
+    ${hasHistory ? '<button type="button" role="menuitem" tabindex="-1" data-event-view="clear">Очистить историю</button>' : ''}
+    ${onChatAction ? `<button type="button" role="menuitem" tabindex="-1" data-event-view="restore" hidden>Восстановить переписку</button>
+      <button type="button" role="menuitem" tabindex="-1" data-event-view="hide">Удалить чат у меня</button>` : ''}
   </div>`;
 
   const trigger = host.querySelector('.tm-event-menu-trigger');
   const menu = host.querySelector('.tm-event-menu-options');
-  const options = [...menu.querySelectorAll('button')];
+  let options;
 
   function show(index) {
+    if (onChatAction) menu.querySelector('[data-event-view=restore]').hidden = !canRestore();
+    options = [...menu.querySelectorAll('button:not([hidden])')];
     menu.hidden = false;
     trigger.setAttribute('aria-expanded', 'true');
-    options[index].focus({ preventScroll: true });
+    options.at(index).focus({ preventScroll: true });
   }
 
   function hide(restoreFocus = false) {
@@ -45,7 +50,7 @@ export function mountEventMenu(host, { request, esc, target, signal }) {
     if (menu.hidden) {
       if (event.target === trigger && (key === 'ArrowDown' || key === 'ArrowUp')) {
         event.preventDefault();
-        show(key === 'ArrowUp' ? options.length - 1 : 0);
+        show(key === 'ArrowUp' ? -1 : 0);
       }
       return;
     }
@@ -77,7 +82,10 @@ export function mountEventMenu(host, { request, esc, target, signal }) {
     const option = event.target.closest('[data-event-view]');
     if (!option) return;
     hide(true);
-    openContextEvents({ request, esc, target, view: option.dataset.eventView, trigger, signal: lifetime });
+    if (option.dataset.eventView === 'info') onInfo(trigger);
+    if (option.dataset.eventView === 'create' && target.canCreate) onCreateEvent(target, trigger);
+    if (option.dataset.eventView === 'schedule') onEvents();
+    if (['clear', 'hide', 'restore'].includes(option.dataset.eventView)) onChatAction?.(option.dataset.eventView);
   }, { signal: lifetime });
 
   host.addEventListener('focusout', (event) => {

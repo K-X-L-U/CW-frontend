@@ -171,11 +171,12 @@ export function makeAccessDialog({ request, onAuthenticated, onSessionEnd }) {
       first.focus();
     }
   });
-  return (mode, trigger = document.activeElement, { accountEmail } = {}) => {
+  return (mode, trigger = document.activeElement, { accountEmail, role } = {}) => {
     opener = trigger;
     fromAccount = accountEmail !== undefined;
     email = mode === 'recover' ? accountEmail || '' : '';
     if (!dialog.open) dialog.showModal();
     view(mode);
+    if (mode === 'register' && role === 'tutor') dialog.querySelector('input[value=tutor]').checked = true;
   };
 }
